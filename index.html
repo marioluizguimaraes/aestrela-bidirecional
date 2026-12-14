@@ -308,7 +308,7 @@ pre.code,.formula,.term,.mono,.gauge,.mu-box{font-variant-ligatures:none;font-fe
 .alt-desc{min-height:130px}
 
 /* ---------- código ---------- */
-.code-wrap{display:grid;grid-template-columns:1220px 1fr;gap:26px;margin-top:20px}
+.code-wrap{display:grid;grid-template-columns:1220px 1fr;gap:26px;margin-top:20px;align-items:start}
 #code-main{font-size:18.5px;white-space:pre}
 pre.code{font-family:var(--f-code);font-size:19px;line-height:1.42;color:#e6e6ea;background:#111217;border:4px solid #000;
   box-shadow:inset 4px 4px 0 rgba(255,255,255,.06),0 18px 0 -6px rgba(0,0,0,.4);padding:20px 0;counter-reset:ln;overflow:hidden}
@@ -335,6 +335,52 @@ pre.code.focus .ln.hl{opacity:1;background:rgba(47,199,218,.16);box-shadow:inset
 .term .dim{color:#6c7a6a}
 .term .star{color:var(--path);font-weight:700}
 .lab-world{right:-40px;top:80px;width:880px;height:720px}
+
+/* ---------- S11 código (versão rápida): título com selo + coluna lateral ---------- */
+.code-head{display:flex;align-items:center;gap:22px;margin:18px 0 6px}
+.code-head .src{margin-left:auto;font-family:var(--f-hud);font-size:16px;color:#a9abb8;text-align:right;line-height:1.5}
+.code-side{display:flex;flex-direction:column;gap:16px}
+.code-side pre.code{font-size:16.5px;padding:12px 0}
+.code-side pre.code .ln{padding-left:52px}
+.code-side pre.code .ln::before{width:36px}
+.code-side .explain{padding:20px 24px}
+.code-side .explain h3{font-size:30px;margin:6px 0 8px}
+.code-side .explain p{font-size:20.5px;line-height:1.42}
+.code-side .explain .dots-steps{margin:12px 0}
+.conds{display:grid;gap:6px;margin:8px 0 10px}
+.conds>span{display:block;padding-left:12px;border-left:4px solid var(--F);font-size:19.5px;line-height:1.3}
+.conds code{display:block;font-family:var(--f-code);font-size:17px;color:#ffd23f}
+
+/* ---------- S12 critério de parada: rápido × ótimo ---------- */
+.stop-cmp{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px}
+.stop-card{padding:18px 24px 20px;display:flex;flex-direction:column;gap:12px}
+.stop-head{display:flex;justify-content:space-between;align-items:center}
+.stop-head h3{font-size:34px;margin:0}
+.stop-card pre.code{font-size:17px;line-height:1.42;padding:10px 0}
+.stop-card pre.code .ln{padding-left:52px}
+.stop-card pre.code .ln::before{width:36px}
+.stop-card .formula{font-size:21px;margin:0;padding:8px 16px;align-self:flex-start}
+.pros{list-style:none;display:grid;gap:6px}
+.pros li{position:relative;padding-left:36px;font-size:20.5px;line-height:1.36;color:#d4d5dd}
+.pros li b{color:#fff}
+.pros li::before{position:absolute;left:0;top:0;width:26px;height:26px;display:grid;place-items:center;font-family:var(--f-pixel);font-weight:700;font-size:18px;border:2px solid #000}
+.pros li.ok::before{content:"✓";background:var(--meet);color:#063a1c}
+.pros li.no::before{content:"✗";background:#e0533f;color:#fff}
+.fonte{font-size:17.5px;line-height:1.42;color:#c9cad3;background:rgba(255,255,255,.06);border-left:6px solid #ffd23f;padding:8px 14px}
+.fonte b{color:#ffd23f}
+
+/* ---------- S13 o preço da velocidade ---------- */
+.duel.price .side-box{height:420px}
+.price-tab{width:100%;border-collapse:separate;border-spacing:0 6px;margin-top:14px;font-size:21px;color:#e6e6ea}
+.price-tab th{font-family:var(--f-hud);font-size:15px;color:#a9abb8;text-align:left;padding:0 18px;font-weight:400}
+.price-tab td{background:rgba(22,23,30,.9);border-top:3px solid #000;border-bottom:3px solid #000;padding:6px 18px}
+.price-tab td:first-child{border-left:3px solid #000}.price-tab td:last-child{border-right:3px solid #000}
+.price-tab td b{color:#fff}.price-tab .g{color:var(--meet);font-weight:700}.price-tab .r{color:#ff8a78;font-weight:700}
+
+/* ---------- S14 reconstrução: código do getCaminho ---------- */
+.logic-card pre.code{font-size:15.5px;line-height:1.42;padding:10px 0}
+.logic-card pre.code .ln{padding-left:48px;padding-right:12px}
+.logic-card pre.code .ln::before{width:32px}
 
 /* ---------- tabela comparativa ---------- */
 table.cmp{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:6px;margin-top:20px;font-size:23px}
@@ -691,35 +737,95 @@ table.cmp td b{color:#111}
   <div class="torch" style="left:60px;top:420px"></div><div class="torch" style="right:60px;top:420px"></div>
   <div class="content">
     <span class="eyebrow" data-anim><i></i>Bloco 4 · Código principal do algoritmo</span>
-    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 6px">AEstrelaBidirecional.executar()</h2>
+    <div class="code-head" data-anim style="--d:.1s">
+      <h2 class="title-mc" style="font-size:56px;margin:0">AEstrelaBidirecional.executar()</h2>
+      <span class="tag M">versão rápida e boa</span>
+      <span class="src">PARA QUANDO AS FRONTEIRAS SE CRUZAM<br>BASE: RUSSELL; NORVIG (2022) · POHL (1971)</span>
+    </div>
     <div class="code-wrap">
       <pre class="code focus" id="code-main" data-anim="fade" style="--d:.2s"></pre>
-      <div class="gui dark explain" data-anim="drop" style="--d:.3s">
-        <span class="stepn" id="cx-n">PASSO 1 / 6</span>
-        <h3 id="cx-t"></h3>
-        <p id="cx-p"></p>
-        <div class="dots-steps" id="cx-dots"></div>
-        <div class="btnrow"><button class="mcbtn small" id="cx-back">◂</button><button class="mcbtn small" id="cx-next">Próximo ▸</button></div>
+      <div class="code-side">
+        <pre class="code focus" id="code-stop" data-anim="fade" style="--d:.25s"></pre>
+        <div class="gui dark explain" data-anim="drop" style="--d:.3s">
+          <span class="stepn" id="cx-n">PASSO 1 / 7</span>
+          <h3 id="cx-t"></h3>
+          <p id="cx-p"></p>
+          <div class="dots-steps" id="cx-dots"></div>
+          <div class="btnrow"><button class="mcbtn small" id="cx-back">◂</button><button class="mcbtn small" id="cx-next">Próximo ▸</button></div>
+        </div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ======================================================= 13 PARADA E CAMINHO -->
+<!-- ======================================================= 12 CRITÉRIO DE PARADA: RÁPIDO × ÓTIMO -->
+<section class="slide cave" data-bloco="4" data-who="Mário" data-init="stopcmp">
+  <div class="torch" style="left:60px;top:420px"></div><div class="torch" style="right:60px;top:420px"></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · Critério de parada: rápido × ótimo</span>
+    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Parar no 1º encontro ou provar o ótimo?</h2>
+    <div class="stop-cmp">
+      <div class="gui dark stop-card" data-anim="drop" style="--d:.2s">
+        <div class="stop-head"><h3>Rápido e bom</h3><span class="tag M">nosso código</span></div>
+        <pre class="code" id="code-fast"></pre>
+        <ul class="pros">
+          <li class="ok">Para <b>assim que as duas buscas se encontram</b>.</li>
+          <li class="ok"><b>Menos nós expandidos</b>: não trabalha depois do encontro.</li>
+          <li class="no"><b>Não garante o menor caminho</b>: o 1º encontro pode cair num desvio.</li>
+        </ul>
+        <div class="fonte"><b>Fonte:</b> regra original da busca bidirecional, que termina quando as fronteiras se cruzam (RUSSELL; NORVIG, 2022). É exata na busca em largura sem heurística; com A*, Pohl (1971) mostra que o 1º encontro não garante o ótimo, então ela vira uma <b>aproximação</b>.</div>
+      </div>
+      <div class="gui dark stop-card" data-anim="drop" style="--d:.35s">
+        <div class="stop-head"><h3>Ótimo (critério de Pohl)</h3><span class="tag F">melhor caminho</span></div>
+        <pre class="code" id="code-best"></pre>
+        <div class="formula">μ ≤ max(<span class="F">min f<sub>F</sub></span>, <span class="B">min f<sub>B</sub></span>) → para</div>
+        <ul class="pros">
+          <li class="ok">Guarda o melhor custo <b>μ</b> e <b>continua</b> depois do encontro.</li>
+          <li class="ok">Só para quando <b>nenhum caminho ainda não visto</b> pode custar menos que μ: <b>garante o menor</b>.</li>
+          <li class="no"><b>Expande mais nós</b> para fazer essa prova.</li>
+        </ul>
+        <div class="fonte"><b>Fonte:</b> POHL (1971), algoritmo BHPA: dele vêm este critério de parada e a regra de expandir a menor fronteira. Retomado por HOLTE <i>et al.</i> (2016).</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 13 O PREÇO DA VELOCIDADE -->
+<section class="slide cave" data-bloco="4" data-who="Mário" data-init="price">
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · O preço da velocidade</span>
+    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Mesmo mapa, duas paradas</h2>
+    <div class="duel price">
+      <div class="gui dark side-box" data-anim="drop" style="--d:.15s">
+        <div class="side-head"><h3>Rápido e bom</h3><span class="cnt" id="pr-fast-cnt">0 nós</span></div>
+        <div class="world" id="w-pr-fast"><canvas></canvas></div>
+        <div class="side-log" id="pr-fast-log"></div>
+      </div>
+      <div class="gui dark side-box" data-anim="drop" style="--d:.3s">
+        <div class="side-head"><h3>Ótimo (Pohl)</h3><span class="cnt" id="pr-best-cnt">0 nós</span></div>
+        <div class="world" id="w-pr-best"><canvas></canvas></div>
+        <div class="side-log" id="pr-best-log"></div>
+      </div>
+    </div>
+    <table class="price-tab" data-anim style="--d:.45s">
+      <tr><th>LABIRINTO (30% DE PAREDES)</th><th>NÓS EXPANDIDOS · RÁPIDO × ÓTIMO</th><th>RÁPIDO ACHOU O MENOR CAMINHO</th></tr>
+      <tr><td><b>labirinto.dat</b> (12×10)</td><td>18 × 18 · <b>empate</b></td><td class="g">sim</td></tr>
+      <tr><td><b>Aleatórios 40×40</b></td><td>101 × 124 · <span class="g">−19%</span></td><td>em <b>90%</b> dos mapas</td></tr>
+      <tr><td><b>Aleatórios 100×100</b></td><td>435 × 705 · <span class="g">−38%</span></td><td>em <b>77%</b> dos mapas</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ======================================================= 14 RECONSTRUÇÃO DO CAMINHO -->
 <section class="slide cave" data-bloco="4" data-who="Mário" data-init="lab">
   <div class="torch" style="left:60px;top:420px"></div>
   <div class="content">
-    <span class="eyebrow" data-anim><i></i>Bloco 4 · Parada e reconstrução do caminho</span>
-    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Parar com segurança e montar o caminho</h2>
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · Reconstrução do caminho</span>
+    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Do encontro ao caminho completo</h2>
     <div class="logic">
       <div class="gui dark logic-card" data-anim="drop" style="--d:.2s">
-        <h3>Quando parar?</h3>
-        <ol>
-          <li><b>μ</b> guarda o custo do <b>melhor caminho completo</b> já achado (começa em <b>∞</b>).</li>
-          <li>O menor f das filas diz o custo <b>mínimo</b> de um caminho ainda não visto.</li>
-          <li>Se μ não passa desse mínimo, <b>nada melhor pode aparecer</b>: para.</li>
-        </ol>
-        <div class="formula">μ ≤ max(<span class="F">min f<sub>F</sub></span>, <span class="B">min f<sub>B</sub></span>) → para</div>
+        <h3>getCaminho()</h3>
+        <pre class="code" id="code-path"></pre>
       </div>
       <div class="gui dark logic-card" data-anim="drop" style="--d:.35s">
         <h3>Como o caminho é montado</h3>
@@ -865,7 +971,7 @@ table.cmp td b{color:#111}
 /* =====================================================================
    ALGORITMO — espelho fiel de Busca.java e AEstrelaBidirecional.java
    (mesma regra de escolha de lado, mesmo desempate do menor F,
-    mesmo critério de parada de Pohl)
+    mesmos dois critérios de parada: 'otimo' = Pohl, 'rapido' = 1º encontro)
    ===================================================================== */
 const INF = Infinity;
 
@@ -929,12 +1035,13 @@ class Busca {
 }
 
 /** Gera a execução do A* bidirecional evento por evento. */
-function rodarBidirecional(g, hF, hB, origem, destinos) {
+function rodarBidirecional(g, hF, hB, origem, destinos, criterio = 'otimo') {
   const direta = new Busca(g, [origem], hF);
   const reversa = new Busca(g, destinos, hB);
   let mu = INF, encontro = -1;
   const ev = [];
-  const deveParar = () => mu !== INF && mu <= Math.max(direta.valorMinimoF(), reversa.valorMinimoF());
+  // rápido: para assim que houver um encontro; ótimo: critério de Pohl
+  const deveParar = () => mu !== INF && (criterio === 'rapido' || mu <= Math.max(direta.valorMinimoF(), reversa.valorMinimoF()));
   let primeiroEncontro = null;
   while (!direta.vazia() && !reversa.vazia() && !deveParar()) {
     const ladoDir = direta.aberta.length <= reversa.aberta.length;
@@ -961,7 +1068,7 @@ function rodarBidirecional(g, hF, hB, origem, destinos) {
     caminho.reverse();
     for (let v = reversa.pai[encontro]; v !== -1; v = reversa.pai[v]) caminho.push(v);
   }
-  return { ev, caminho, mu, encontro, direta, reversa, primeiroEncontro };
+  return { ev, caminho, mu, encontro, direta, reversa, primeiroEncontro, criterio };
 }
 
 /** A* clássico (unidirecional) — para quando tira um destino da lista aberta. */
@@ -1548,10 +1655,18 @@ const MAPS = {
 1011111103
 1000000001
 1111111101
-3100100001
+1100100001
 1101001111
-1000000301
+1000000001
 1111111111`.split('\n').map(l => l.replace(/0/g, '.').replace(/1/g, '#').replace(/2/g, 'S').replace(/3/g, 'T')),
+  // contraexemplo: parando no 1º encontro o custo é 12; o ótimo é 10
+  contra: `111111111
+100001121
+101000101
+130100001
+100001001
+110010001
+111111111`.split('\n').map(l => l.replace(/0/g, '.').replace(/1/g, '#').replace(/2/g, 'S').replace(/3/g, 'T')),
 };
 
 /* =====================================================================
@@ -1559,12 +1674,12 @@ const MAPS = {
    ===================================================================== */
 const pos = (g, v) => `(${(v / g.C) | 0},${v % g.C})`;
 class Runner {
-  constructor(world, kind = 'bi') {
+  constructor(world, kind = 'bi', criterio = 'otimo') {
     this.w = world; this.kind = kind;
     const g = this.g = gridGraph(world.rows);
     const hF = v => Math.min(...g.saidas.map(t => g.manhattan(v, t)));
     const hB = v => g.manhattan(v, g.partida);
-    this.res = kind === 'bi' ? rodarBidirecional(g, hF, hB, g.partida, g.saidas) : rodarAEstrela(g, hF, g.partida, g.saidas);
+    this.res = kind === 'bi' ? rodarBidirecional(g, hF, hB, g.partida, g.saidas, criterio) : rodarAEstrela(g, hF, g.partida, g.saidas);
     this.N = this.res.ev.length; this.k = 0;
   }
   goto(k) {
@@ -1600,6 +1715,7 @@ class Runner {
       if (e.fim) return { side: 'FIM', html: `Destino alcançado · custo ${this.res.custo} · ${e.expF} nós expandidos` };
       return { side: 'A* CLÁSSICO', html: `Nó ${pos(g, e.cur)} selecionado · f = ${e.g} + ${e.h} = ${e.f}` };
     }
+    if (k === this.N && this.res.criterio === 'rapido') return { side: '1º ENCONTRO', html: `Encontro em ${pos(g, e.encontro)} → μ = ${e.mu} deixou de ser ∞ → <b>para</b>. Caminho com custo <span style="color:var(--meet)">${e.mu}</span>.` };
     if (k === this.N) return { side: 'CRITÉRIO DE PARADA', html: `μ = ${e.mu} ≤ max(min f) = ${Math.max(e.minF, e.minB) === Infinity ? '∞' : Math.max(e.minF, e.minB)} → para. Caminho ótimo com custo <span style="color:var(--meet)">${e.mu}</span>.` };
     if (e.novoMu) return { side: 'BUSCAS CONECTADAS', html: `Encontro em ${pos(g, e.encontro)}! g<sub>F</sub> + g<sub>B</sub> = ${e.mu} → <span style="color:var(--meet)">μ = ${e.mu}</span>` };
     return { side: `VEZ DA BUSCA ${nome.toUpperCase()}`, html: `Nó ${pos(g, e.cur)} expandido · f = ${e.g} + ${e.h} = ${e.f}` };
@@ -1961,19 +2077,22 @@ const INIT = {
   code(s) {
     const STEPS = [
       { l: [2, 7], t: 'Inicialização', p: 'Cria a busca <b>direta</b> (origem → destino) e a <b>reversa</b> (destino → origem). O melhor custo <b>μ começa em ∞</b> e ainda não há ponto de encontro (<b>noEncontro = −1</b>).' },
-      { l: [9, 9], t: 'O laço principal', p: 'Continua enquanto <b>nenhuma lista aberta esvaziou</b> e o critério de parada <b>deveParar()</b> ainda não foi satisfeito.' },
+      { l: [9, 9], t: 'O laço principal', p: 'Repete enquanto <b>as 3</b> forem verdadeiras:<span class="conds"><span><code>!direta.vazia()</code>a direta ainda tem nós para expandir</span><span><code>!reversa.vazia()</code>a reversa também</span><span><code>!deveParar()</code>as buscas ainda não se encontraram</span></span>Lista vazia sem encontro? <b>Não há caminho.</b>' },
       { l: [10, 10], t: 'Escolha do lado', p: 'Avança a busca com a <b>menor lista aberta</b>, ou seja, a menor fronteira. Isso mantém as frentes equilibradas: é a <b>regra da cardinalidade de Pohl</b>.' },
       { l: [11, 11], t: 'Expansão', p: 'O lado escolhido executa <b>um passo de A*</b> e devolve os vértices cujo custo <b>g foi definido ou melhorado</b>.' },
       { l: [12, 13], t: 'Detecção de encontro', p: 'Se a <b>outra busca também já chegou</b> em v, existe um caminho completo passando por ali, com custo <b>g<sub>F</sub>(v) + g<sub>B</sub>(v)</b>.' },
-      { l: [14, 16], t: 'Atualiza μ', p: 'Se esse caminho for melhor, ele vira o novo <b>μ = min(μ, g<sub>F</sub>(n) + g<sub>B</sub>(n))</b> e v vira o <b>ponto de encontro</b>.' },
+      { l: [14, 16], t: 'Registra o encontro', p: 'O custo vai para <b>μ</b> e v vira o <b>ponto de encontro</b>. Se o mesmo passo gerar mais de um encontro, fica o <b>mais barato</b>.' },
+      { l: [9, 9], d: [1, 6], t: 'Para no 1º encontro', p: 'Enquanto <b>μ = ∞</b>, <b>deveParar()</b> devolve false. Houve encontro? Devolve <b>true</b> e o laço termina. Não confere se há caminho mais barato: <b>caminho bom, sem garantia de ser o menor</b>.' },
     ];
-    const pre = $('#code-main', s);
+    const pre = $('#code-main', s), stop = $('#code-stop', s);
     pre.innerHTML = highlight(CODE.main).split('\n').map(l => `<span class="ln">${l || ' '}</span>`).join('');
+    stop.innerHTML = highlight(CODE.stop).split('\n').map(l => `<span class="ln">${l || ' '}</span>`).join('');
     const dots = $('#cx-dots', s); dots.innerHTML = STEPS.map(() => '<i></i>').join('');
     let k = 0;
     const render = () => {
       const st = STEPS[k];
       $$('.ln', pre).forEach((el, i) => el.classList.toggle('hl', i + 1 >= st.l[0] && i + 1 <= st.l[1] || (k === 1 && i + 1 === 20)));
+      $$('.ln', stop).forEach((el, i) => el.classList.toggle('hl', !!st.d && i + 1 >= st.d[0] && i + 1 <= st.d[1]));
       $('#cx-n', s).textContent = `PASSO ${k + 1} / ${STEPS.length}`;
       $('#cx-t', s).textContent = st.t; $('#cx-p', s).innerHTML = st.p;
       $$('i', dots).forEach((d, i) => d.classList.toggle('on', i <= k));
@@ -1983,10 +2102,40 @@ const INIT = {
     return { enter() { k = 0; render(); }, step };
   },
 
+  /* ---------- critério de parada: trechos de deveParar() lado a lado ---------- */
+  stopcmp() {
+    fillCode('code-fast', CODE.fast);
+    fillCode('code-best', CODE.best);
+    return {};
+  },
+
+  /* ---------- o preço: contraexemplo rodando com os dois critérios ---------- */
+  price(s) {
+    const wf = mkWorld('w-pr-fast', MAPS.contra, { below: .8, hmax: 1.8, fill: .9, wallH: .4 });
+    const wb = mkWorld('w-pr-best', MAPS.contra, { below: .8, hmax: 1.8, fill: .9, wallH: .4 });
+    const rf = new Runner(wf, 'bi', 'rapido'), rb = new Runner(wb, 'bi', 'otimo');
+    let k = 0; const K = Math.max(rf.N, rb.N);
+    const ui = () => {
+      rf.goto(Math.min(k, rf.N)); rb.goto(Math.min(k, rb.N));
+      $('#pr-fast-cnt', s).textContent = `${rf.expandidos()} nós`;
+      $('#pr-best-cnt', s).textContent = `${rb.expandidos()} nós`;
+      $('#pr-fast-log', s).innerHTML = rf.done() ? `Para no 1º encontro · custo <span style="color:#ff8a78">${rf.res.mu}</span>` : rf.label().html;
+      $('#pr-best-log', s).innerHTML = rb.done() ? `Prova que μ é mínimo · custo <span style="color:var(--meet)">${rb.res.mu}</span>` : rb.label().html;
+    };
+    const step = d => { k = Math.max(0, Math.min(K, k + d)); ui(); return k < K; };
+    const pl = player(() => step(1), 450); let tm;
+    return {
+      enter() { wf.enter(); wb.enter(); k = 0; ui(); tm = setTimeout(() => pl.start(), 700); },
+      leave() { clearTimeout(tm); pl.stop(); wf.leave(); wb.leave(); },
+      step(d) { pl.stop(); step(d); }, worlds: [wf, wb],
+    };
+  },
+
   /* ---------- labirinto.dat real, já resolvido ---------- */
   lab() {
+    fillCode('code-path', CODE.path);
     const w = mkWorld('w-lab', MAPS.lab, { below: .8, hmax: 1.8, fill: .95, wallH: .4 });
-    const run = new Runner(w, 'bi');
+    const run = new Runner(w, 'bi', 'rapido');
     const pl = player(() => { run.goto(run.k + 1); return !run.done(); }, 90); let tm;
     return {
       enter() { w.enter(); run.goto(0); tm = setTimeout(() => pl.start(), 700); },
@@ -2062,11 +2211,39 @@ const CODE = {
         }
     }
 }`,
+  // versão rápida e boa: o que deveParar() faz com Criterio.RAPIDO
+  stop: `private boolean deveParar() {
+    if (mu == INFINITO) {
+        return false; // continua
+    }
+    return true;      // para
+}`,
+  fast: `if (mu == INFINITO) {
+    return false;   // ainda não houve encontro: continua
+}
+if (criterio == Criterio.RAPIDO) {
+    return true;    // houve encontro: para na hora
+}`,
+  best: `if (mu == INFINITO) {
+    return false;   // ainda não houve encontro: continua
+}
+int limite = Math.max(direta.valorMinimoF(), reversa.valorMinimoF());
+return mu <= limite; // só para se nada melhor pode aparecer`,
+  path: `// origem -> encontro: sobe pelos pais da direta
+for (int v = noEncontro; v != -1; v = direta.getPai(v)) {
+    caminho.add(v);
+}
+Collections.reverse(caminho);
+// encontro -> destino: segue os pais da reversa
+for (int v = reversa.getPai(noEncontro); v != -1;
+         v = reversa.getPai(v)) {
+    caminho.add(v);
+}`,
 };
 function hlPart(code) {
   return code
     .replace(/\b(public|private|final|void|int|boolean|long|new|return|if|else|for|while|continue)\b/g, '<span class="tok-kw">$1</span>')
-    .replace(/\b(List|Integer|ArrayList|Busca|Math|Collections|System)\b/g, '<span class="tok-ty">$1</span>')
+    .replace(/\b(List|Integer|ArrayList|Busca|Math|Collections|System|Criterio)\b/g, '<span class="tok-ty">$1</span>')
     .replace(/\b([a-zA-Z_]\w*)(?=\()/g, (m, n) => /^(if|for|while|switch)$/.test(n) ? m : `<span class="tok-fn">${n}</span>`)
     .replace(/(?<![\w#])(-?\d+)\b/g, '<span class="tok-num">$1</span>');
 }

@@ -12,17 +12,30 @@ import java.util.List;
  *   1) a cada passo, expande o lado com a MENOR lista aberta (regra da cardinalidade de Pohl)
  *   2) sempre que um vértice v recebe G de um lado e já foi alcançado pelo outro,
  *      existe um caminho completo: mu = min(mu, G_direta(v) + G_reversa(v))
- *   3) critério de parada: mu <= max(menor F da direta, menor F da reversa)
- *      (com heurística admissível, nenhum caminho ainda não visto custa menos que isso).
- *      Parar no PRIMEIRO encontro estaria errado: ele pode não estar no caminho ótimo.
+ *   3) critério de parada, um de dois:
+ *      - OTIMO (Pohl): mu <= max(menor F da direta, menor F da reversa).
+ *        Com heurística admissível, nenhum caminho ainda não visto custa menos que isso,
+ *        então o caminho devolvido é garantidamente o MENOR.
+ *      - RAPIDO: para no PRIMEIRO encontro das duas buscas.
+ *        Expande menos nós, mas o encontro pode não estar no caminho ótimo:
+ *        devolve um caminho BOM, sem garantia de ser o menor.
  *   4) se alguma lista aberta esvaziar, para também (se mu ainda for infinito, não há caminho)
  *   5) caminho: origem -> ... -> encontro (pais da direta) + encontro -> ... -> destino (pais da reversa)
  */
 public class AEstrelaBidirecional {
 
+    /** Critério de parada da busca. */
+    public enum Criterio {
+        /** Pohl: só para quando mu <= max(menor F de cada lado). Caminho garantidamente o menor. */
+        OTIMO,
+        /** Para no primeiro encontro das duas buscas. Mais rápido, caminho bom mas sem garantia. */
+        RAPIDO
+    }
+
     private static final int INFINITO = Integer.MAX_VALUE;
 
     private final Labirinto labirinto;
+    private final Criterio criterio;
     private Busca direta;
     private Busca reversa;
     private int mu;
@@ -30,7 +43,12 @@ public class AEstrelaBidirecional {
     private long tempo;
 
     public AEstrelaBidirecional(Labirinto labirinto) {
+        this(labirinto, Criterio.OTIMO);
+    }
+
+    public AEstrelaBidirecional(Labirinto labirinto, Criterio criterio) {
         this.labirinto = labirinto;
+        this.criterio = criterio;
     }
 
     public void executar() {
@@ -59,10 +77,16 @@ public class AEstrelaBidirecional {
         tempo = System.nanoTime() - inicio;
     }
 
-    /** Critério clássico de Pohl: mu <= max(min F_direta, min F_reversa). */
+    /**
+     * RAPIDO: para assim que existe algum caminho (mu deixou de ser infinito).
+     * OTIMO:  critério clássico de Pohl, mu <= max(min F_direta, min F_reversa).
+     */
     private boolean deveParar() {
         if (mu == INFINITO) {
-            return false;
+            return false;               // ainda não houve encontro: continua nos dois critérios
+        }
+        if (criterio == Criterio.RAPIDO) {
+            return true;                // já houve um encontro: para sem conferir se existe caminho melhor
         }
         int limite = Math.max(direta.valorMinimoF(), reversa.valorMinimoF());
         return mu <= limite;
