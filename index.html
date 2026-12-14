@@ -1,0 +1,2159 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A* Bidirecional — duas buscas, um encontro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --sky-1:#7EC3F5; --sky-2:#B9E1FB; --sky-3:#E6F5FF;
+  --dusk-1:#3B2E6E; --dusk-2:#8F4E8C; --dusk-3:#F29E6B;
+  --cave-1:#15161C; --cave-2:#22232C;
+  --ink:#24262E; --ink-soft:#4B4F5C; --paper:#C6C6C6;
+  --F:#2FC7DA; --F-deep:#14899A; --F-soft:#BFF3F9;      /* busca direta  = diamante */
+  --B:#F2A93B; --B-deep:#B86E0E; --B-soft:#FFE5B8;      /* busca reversa = ouro */
+  --path:#E0352B; --path-deep:#9E1B13;                   /* caminho = pedra vermelha */
+  --meet:#2ECC71; --meet-deep:#17844A;                   /* encontro = esmeralda */
+  --xp:#7CFC3A;
+  --f-pixel:"Pixelify Sans", "Silkscreen", monospace;
+  --f-title:"Lilita One", "Pixelify Sans", system-ui, sans-serif;
+  --f-hud:"Silkscreen", monospace;
+  --f-body:"Inter", system-ui, sans-serif;
+  --f-code:"JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:#0b0c10;overflow:hidden;font-family:var(--f-body);color:var(--ink);-webkit-font-smoothing:antialiased}
+canvas{display:block;image-rendering:pixelated}
+
+/* ---------- palco 1920x1080 escalado ---------- */
+.stage{position:absolute;top:50%;left:50%;width:1920px;height:1080px;transform-origin:center center;overflow:hidden;background:var(--sky-2)}
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transform:scale(1.015);
+  transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1),visibility 0s linear .55s;overflow:hidden}
+.slide.is-active{opacity:1;visibility:visible;transform:none;transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+
+/* ---------- temas de fundo ---------- */
+.slide.day{background:linear-gradient(180deg,var(--sky-1) 0%,var(--sky-2) 55%,var(--sky-3) 100%)}
+.slide.dusk{background:linear-gradient(180deg,#24204a 0%,#5a3d7d 40%,#c46d7c 75%,#f4a76a 100%)}
+.slide.cave{background:radial-gradient(ellipse 90% 80% at 50% 45%,#2a2b35 0%,#17181e 70%,#0d0e12 100%)}
+.slide.cave::before{content:"";position:absolute;inset:0;background-image:var(--tex-stone);background-size:96px 96px;image-rendering:pixelated;opacity:.07;pointer-events:none}
+.slide.day::after,.slide.dusk::after{content:"";position:absolute;left:0;right:0;bottom:0;height:96px;
+  background-image:var(--tex-grass-side);background-size:48px 48px;background-repeat:repeat-x;image-rendering:pixelated;
+  box-shadow:inset 0 -48px 0 rgba(0,0,0,.18);pointer-events:none;z-index:0}
+.slide.dusk::after{filter:brightness(.7) saturate(.9)}
+
+/* nuvens de pixel */
+.clouds{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.cloud{position:absolute;height:44px;background:#fff;opacity:.85;box-shadow:44px -22px 0 0 #fff, 88px 0 0 0 #fff, 22px 22px 0 0 #f1f7fb, 110px 22px 0 0 #f1f7fb;
+  width:88px;animation:drift linear infinite}
+.dusk .cloud{background:#f6c3b4;box-shadow:44px -22px 0 0 #f6c3b4,88px 0 0 0 #f6c3b4,22px 22px 0 0 #e3a99c,110px 22px 0 0 #e3a99c;opacity:.55}
+@keyframes drift{from{transform:translateX(-300px)}to{transform:translateX(2300px)}}
+
+/* tochas (tema caverna) */
+.torch{position:absolute;width:12px;height:46px;background:linear-gradient(#6b4a22,#4a3215);z-index:1}
+.torch::before{content:"";position:absolute;left:-2px;top:-14px;width:16px;height:16px;background:#ffd23f;box-shadow:0 0 0 3px #ff9f1c inset,0 0 60px 30px rgba(255,170,60,.35);animation:flick 1.6s steps(3) infinite}
+@keyframes flick{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.85;transform:scale(.9)}}
+
+/* ---------- conteúdo ---------- */
+.content{position:absolute;inset:132px 110px 140px;z-index:2}
+.eyebrow{font-family:var(--f-hud);font-size:22px;letter-spacing:.06em;color:#fff;display:inline-flex;align-items:center;gap:14px;
+  background:rgba(0,0,0,.35);padding:8px 16px 8px 12px;border:3px solid rgba(0,0,0,.45);text-transform:uppercase}
+.eyebrow i{width:22px;height:22px;display:inline-block;background-image:var(--tex-grass-top);background-size:cover;image-rendering:pixelated;box-shadow:inset -3px -3px 0 rgba(0,0,0,.25)}
+.cave .eyebrow{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)}
+h1,h2,h3{font-family:var(--f-title);font-weight:400;letter-spacing:.015em}
+.title-mc{color:#fff;text-shadow:6px 6px 0 rgba(0,0,0,.28)}
+h2.title-mc{font-size:68px;line-height:1.05;margin:22px 0 18px}
+.cave h2.title-mc{text-shadow:6px 6px 0 #000}
+.lead{font-size:28px;line-height:1.45;color:#16324d;max-width:1150px;font-weight:500}
+.dusk .lead,.cave .lead{color:#e9e6f2}
+.lead b{color:#0b1e30}
+.dusk .lead b,.cave .lead b{color:#fff}
+.mono{font-family:var(--f-code)}
+pre.code,.formula,.term,.mono,.gauge,.mu-box{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+.logic{display:flex;flex-direction:column;gap:16px;margin-top:14px;width:860px}
+.logic-card{padding:14px 24px 16px}
+.logic-card h3{font-size:30px;color:#fff;margin-bottom:8px}
+.logic-card ol{list-style:none;counter-reset:st;display:grid;gap:6px}
+.logic-card li{counter-increment:st;position:relative;padding-left:42px;font-size:20.5px;line-height:1.36;color:#d4d5dd}
+.logic-card li::before{content:counter(st);position:absolute;left:0;top:1px;width:28px;height:28px;display:grid;place-items:center;
+  font-family:var(--f-title);font-size:18px;color:#1d1e22;background:#c6c6c6;border:3px solid #000}
+.logic-card li b{color:#fff}.logic-card li b.f{color:var(--F)}.logic-card li b.b{color:var(--B)}.logic-card li b.m{color:var(--meet)}
+.logic-card .formula{font-size:21px;margin:10px 0 0;padding:8px 16px}
+.hud{font-family:var(--f-hud)}
+
+/* painéis no estilo de interface de jogo (bisel) */
+.gui{background:var(--paper);border:4px solid #18181b;box-shadow:inset 5px 5px 0 #f5f5f5,inset -5px -5px 0 #555,0 18px 0 -6px rgba(0,0,0,.18);
+  padding:26px 30px;color:#26272b;position:relative}
+.gui.dark{background:rgba(22,23,30,.9);border-color:#000;box-shadow:inset 4px 4px 0 rgba(255,255,255,.1),inset -4px -4px 0 rgba(0,0,0,.55),0 18px 0 -6px rgba(0,0,0,.35);color:#ececf1}
+.gui h3{font-size:34px;margin-bottom:10px;color:#1d1e22}
+.gui.dark h3{color:#fff}
+.gui p{font-size:24px;line-height:1.45;color:#3a3c43}
+.gui.dark p{color:#c9cad3}
+.gui p b{color:#111}
+.gui.dark p b{color:#fff}
+.tag{display:inline-block;font-family:var(--f-hud);font-size:16px;padding:4px 10px;border:3px solid #000;background:#fff;color:#111;text-transform:uppercase}
+.tag.F{background:var(--F);color:#03343b}.tag.B{background:var(--B);color:#3d2400}.tag.P{background:var(--path);color:#fff}.tag.M{background:var(--meet);color:#063a1c}
+
+/* botões estilo pedra */
+.mcbtn{font-family:var(--f-pixel);font-size:24px;font-weight:600;color:#fff;text-shadow:2px 2px 0 #3a3a3a;
+  background:#727272;border:3px solid #000;box-shadow:inset 3px 3px 0 #a9a9a9,inset -3px -3px 0 #4a4a4a;padding:10px 20px;cursor:pointer;
+  display:inline-flex;align-items:center;gap:10px;user-select:none}
+.mcbtn:hover{background:#7d8ec8;box-shadow:inset 3px 3px 0 #b5c3f0,inset -3px -3px 0 #4a5a94}
+.mcbtn:active{transform:translateY(2px)}
+.mcbtn.on{background:#3f8f3a;box-shadow:inset 3px 3px 0 #79c66f,inset -3px -3px 0 #24561f}
+.mcbtn.small{font-size:19px;padding:7px 14px}
+.btnrow{display:flex;gap:12px;flex-wrap:wrap}
+
+/* entrada animada */
+[data-anim]{opacity:0}
+.is-active [data-anim]{animation:rise .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.is-active [data-anim="drop"]{animation:drop .75s cubic-bezier(.3,1.4,.5,1) both;animation-delay:var(--d,0s)}
+.is-active [data-anim="pop"]{animation:pop .55s cubic-bezier(.3,1.5,.5,1) both;animation-delay:var(--d,0s)}
+.is-active [data-anim="fade"]{animation:fade .8s ease both;animation-delay:var(--d,0s)}
+@keyframes rise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+@keyframes drop{0%{opacity:0;transform:translateY(-90px)}60%{opacity:1;transform:translateY(8px)}100%{opacity:1;transform:none}}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+/* ---------- moldura fixa (HUD) ---------- */
+.topbar{position:absolute;top:34px;left:110px;right:110px;display:flex;justify-content:space-between;align-items:center;z-index:20;pointer-events:none}
+.brand{display:flex;align-items:center;gap:16px;font-family:var(--f-pixel);font-size:28px;font-weight:700;color:#fff;text-shadow:3px 3px 0 rgba(0,0,0,.35)}
+.brand canvas{width:48px;height:48px}
+.chip-who{font-family:var(--f-hud);font-size:19px;color:#fff;background:rgba(0,0,0,.45);border:3px solid rgba(0,0,0,.55);padding:7px 14px;display:flex;align-items:center;gap:12px}
+.chip-who .heads{display:flex;gap:4px}
+.chip-who .head{width:22px;height:22px;border:2px solid #000}
+.count{font-family:var(--f-hud);font-size:22px;color:#fff;text-shadow:2px 2px 0 rgba(0,0,0,.4)}
+
+.hotbar-wrap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px}
+.xp{width:560px;height:14px;background:#1a1a1a;border:3px solid #000;position:relative;overflow:hidden}
+.xp>span{position:absolute;inset:0 auto 0 0;background:linear-gradient(#a9ff6b,#5fd11f);width:0;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.xp::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 30px,#000 30px 33px)}
+.xp-lvl{position:absolute;top:-34px;left:50%;transform:translateX(-50%);font-family:var(--f-pixel);font-weight:700;font-size:26px;color:var(--xp);
+  text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
+.hotbar{display:flex;background:rgba(30,30,30,.82);border:3px solid #000;padding:3px;gap:3px}
+.slot{width:66px;height:66px;border:3px solid #8b8b8b;box-shadow:inset 3px 3px 0 #373737;background:rgba(139,139,139,.25);position:relative;cursor:pointer;display:grid;place-items:center}
+.slot canvas{width:40px;height:40px}
+.slot b{position:absolute;right:4px;bottom:1px;font-family:var(--f-pixel);font-size:18px;color:#fff;text-shadow:2px 2px 0 #3f3f3f}
+.slot.on{border-color:#fff;outline:3px solid #000;transform:scale(1.08);z-index:2;background:rgba(255,255,255,.18)}
+.slot .tip{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);white-space:nowrap;font-family:var(--f-pixel);font-size:18px;color:#fff;
+  background:#1b0f2e;border:3px solid #3a1c7a;padding:4px 10px;opacity:0;pointer-events:none;transition:opacity .2s}
+.slot:hover .tip{opacity:1}
+.hint{position:absolute;left:110px;top:92px;z-index:20;font-family:var(--f-hud);font-size:15px;color:rgba(255,255,255,.85);background:rgba(0,0,0,.4);padding:6px 10px;transition:opacity 1s}
+.hint.hide{opacity:0}
+.anim-done{animation:none!important;opacity:1!important}
+
+/* ---------- S1 capa ---------- */
+.s-cover .content{inset:150px 110px 150px}
+.cover-left{position:absolute;left:0;top:70px;width:820px}
+.cover-left h1{font-size:150px;line-height:.92;color:#fff;text-shadow:8px 8px 0 rgba(0,0,0,.28);margin:26px 0 24px}
+.cover-left h1 .star{color:#ffd23f;display:inline-block;animation:bob 2.4s ease-in-out infinite;text-shadow:8px 8px 0 rgba(0,0,0,.28)}
+@keyframes bob{50%{transform:translateY(-14px)}}
+.cover-left .sub{font-size:34px;line-height:1.35;color:#12304a;font-weight:600;max-width:760px}
+.cover-left .sub em{font-style:normal;background:linear-gradient(transparent 60%,rgba(255,210,63,.8) 60%)}
+.team{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px}
+.member{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.75);border:3px solid #18181b;box-shadow:inset -3px -3px 0 rgba(0,0,0,.15);padding:7px 14px 7px 8px;font-family:var(--f-pixel);font-size:24px;font-weight:600}
+.member canvas{width:34px;height:34px;border:2px solid #000}
+.cover-world{position:absolute;right:-80px;top:-40px;width:1000px;height:860px}
+
+/* ---------- S2 contexto ---------- */
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:30px;width:1120px}
+.app{display:flex;gap:22px;align-items:center;padding:20px 24px}
+.app canvas{width:84px;height:84px;flex:none;background:#8b8b8b;border:3px solid #000;box-shadow:inset 3px 3px 0 #373737}
+.app h3{font-size:30px;margin:0 0 4px}
+.app p{font-size:21px}
+.question{position:absolute;right:0;top:270px;width:520px;padding:34px}
+.question .k{font-family:var(--f-hud);font-size:18px;color:#7a4b00}
+.question p.q{font-family:var(--f-pixel);font-size:42px;line-height:1.15;color:#1d1e22;margin-top:14px;font-weight:700}
+.question p.q em{font-style:normal;color:var(--F-deep)}
+.sign{background:#b88a4e;border-color:#3b2410;box-shadow:inset 5px 5px 0 #d8ad6f,inset -5px -5px 0 #7d5626,0 18px 0 -6px rgba(0,0,0,.2)}
+.sign::after{content:"";position:absolute;left:50%;bottom:-120px;width:22px;height:116px;transform:translateX(-50%);background:#6b4a22;border:3px solid #2b1a08;z-index:-1}
+
+/* ---------- S3 heurística ---------- */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:26px}
+.two .gui{min-height:470px}
+.bars-cmp{margin:22px 0 8px;display:grid;gap:16px}
+.bar-row{display:grid;grid-template-columns:200px 1fr 70px;align-items:center;gap:14px;font-family:var(--f-hud);font-size:17px}
+.bar-track{height:34px;background:#555;border:3px solid #000;box-shadow:inset 3px 3px 0 #333;position:relative;overflow:hidden}
+.bar-fill{position:absolute;inset:0 auto 0 0;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.bar-fill.h{background:repeating-linear-gradient(90deg,var(--F) 0 26px,var(--F-deep) 26px 30px)}
+.bar-fill.real{background:repeating-linear-gradient(90deg,#9b9b9b 0 26px,#6b6b6b 26px 30px)}
+.is-active .bar-fill.h{width:70%}.is-active .bar-fill.real{width:90%}
+.bar-row .v{font-family:var(--f-pixel);font-size:30px;font-weight:700}
+.formula{font-family:var(--f-code);font-size:30px;font-weight:700;background:#1d1e24;color:#f2f2f2;border:3px solid #000;padding:12px 18px;display:inline-block;margin:12px 0}
+.formula .F{color:var(--F)}.formula .B{color:var(--B)}.formula .y{color:#ffd23f}.formula .g{color:#8be36b}
+.tri svg{width:100%;height:215px}
+.banner{margin-top:28px;display:flex;align-items:center;justify-content:center;gap:22px;padding:18px;background:#1f7a3e;border:4px solid #000;
+  box-shadow:inset 5px 5px 0 #4fd07f,inset -5px -5px 0 #0f4a24;color:#fff;font-family:var(--f-pixel);font-size:40px;font-weight:700;text-shadow:3px 3px 0 rgba(0,0,0,.35)}
+.banner canvas{width:56px;height:56px}
+
+/* ---------- S4 limitação ---------- */
+.lim{display:grid;grid-template-columns:640px 1fr;gap:44px;margin-top:22px}
+.levels{padding:26px 30px}
+.lv{display:grid;grid-template-columns:120px 1fr 190px;gap:16px;align-items:center;margin:9px 0;font-family:var(--f-hud);font-size:18px}
+.lv .track{height:44px;background:rgba(0,0,0,.35);border:3px solid #000;position:relative;overflow:hidden}
+.lv .fill{position:absolute;inset:0 auto 0 0;width:0;background-image:var(--tex-stone);background-size:44px 44px;image-rendering:pixelated;box-shadow:inset -4px 0 0 rgba(0,0,0,.3);
+  transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.lv:nth-child(odd) .fill{background-image:var(--tex-grass-side)}
+.lv .n{font-family:var(--f-pixel);font-size:28px;font-weight:700;text-align:right;color:#fff}
+.big-counter{font-family:var(--f-pixel);font-weight:700;font-size:96px;color:#ffd23f;text-shadow:6px 6px 0 #000;line-height:1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;font-size:24px;margin-top:16px;align-items:baseline}
+.kv b{font-family:var(--f-code);font-size:26px}
+
+/* ---------- mundos isométricos ---------- */
+.world{position:absolute}
+.world canvas{width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-family:var(--f-hud);font-size:16px;color:#fff}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{width:20px;height:20px;border:3px solid #000;display:inline-block}
+.legend .lf{background:var(--F)}.legend .lfo{background:var(--F-soft)}.legend .lb{background:var(--B)}.legend .lbo{background:var(--B-soft)}.legend .lp{background:var(--path)}.legend .lm{background:var(--meet)}
+.dark-legend{color:#1d1e22}
+
+/* ---------- S5 ideia ---------- */
+.idea-world{left:-40px;top:200px;width:1180px;height:520px}
+.idea-side{position:absolute;right:0;top:20px;width:560px;display:flex;flex-direction:column;gap:18px}
+.cmp-card{padding:20px 24px}
+.cmp-card .row{display:flex;justify-content:space-between;align-items:baseline}
+.cmp-card .o{font-family:var(--f-code);font-size:34px;font-weight:700}
+.cmp-card .num{font-family:var(--f-pixel);font-size:48px;font-weight:700}
+.cmp-card .bar{height:22px;border:3px solid #000;margin-top:10px;background:#555;position:relative;overflow:hidden}
+.cmp-card .bar span{position:absolute;inset:0 auto 0 0;transition:width 1.4s cubic-bezier(.2,.8,.2,1);width:0}
+.is-active .cmp-card .bar .u{width:100%;background:repeating-linear-gradient(90deg,#d84b3f 0 20px,#9e1b13 20px 24px)}
+.is-active .cmp-card .bar .b{width:.6%;min-width:8px;background:var(--meet)}
+.idea-ctrl{position:absolute;left:40px;top:735px;display:flex;gap:14px;align-items:center}
+.idea-count{font-family:var(--f-pixel);font-size:30px;font-weight:700;color:#fff;text-shadow:3px 3px 0 rgba(0,0,0,.3);margin-left:12px}
+.bul{list-style:none;display:grid;gap:10px;margin-top:6px}
+.bul li{font-size:24px;line-height:1.4;padding-left:34px;position:relative}
+.bul li::before{content:"";position:absolute;left:0;top:9px;width:16px;height:16px;background:var(--meet);border:3px solid #000}
+.bul li.f::before{background:var(--F)}.bul li.b::before{background:var(--B)}
+.bul li.m{font-size:20px;color:#4a4d57}.bul li.m::before{background:#ffd23f}
+
+/* ---------- S6 como funciona ---------- */
+.three{display:flex;flex-direction:column;gap:16px;margin-top:10px;width:600px}
+.three .gui{padding:16px 20px;display:grid;grid-template-columns:56px 1fr;column-gap:16px;align-items:start}
+.three .gui h3{font-size:28px;margin:6px 0 2px}
+.three .gui p{font-size:20px;line-height:1.38}
+.three .ico{width:56px;height:56px;border:3px solid #000;image-rendering:pixelated;grid-row:span 3}
+.strip-world{left:600px;right:-90px;top:95px;bottom:-10px}
+
+/* ---------- S7 critério ---------- */
+.crit{display:grid;grid-template-columns:640px 1fr;gap:40px;margin-top:24px}
+.crit .gui{margin-bottom:22px}
+.wrong{border-color:#3a0a06}
+.wrong h3{color:#9e1b13}
+.right h3{color:#17844A}
+.graph-box{position:relative;height:470px}
+.graph-box svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.gnode{position:absolute;width:96px;height:96px;transform:translate(-50%,-50%);background-image:var(--tex-grass-top);background-size:cover;image-rendering:pixelated;
+  border:4px solid #000;box-shadow:inset -6px -6px 0 rgba(0,0,0,.28),inset 6px 6px 0 rgba(255,255,255,.18);display:grid;place-items:center;transition:transform .3s, box-shadow .3s}
+.gnode b{font-family:var(--f-pixel);font-size:42px;color:#fff;text-shadow:3px 3px 0 #000}
+.gnode .gf,.gnode .gb{position:absolute;font-family:var(--f-hud);font-size:15px;padding:2px 6px;border:2px solid #000;white-space:nowrap;opacity:0;transition:opacity .3s}
+.gnode .gf{left:-14px;top:-30px;background:var(--F);color:#03343b}
+.gnode .gb{right:-14px;top:-30px;background:var(--B);color:#3d2400}
+.gnode .gf.on,.gnode .gb.on{opacity:1}
+.gnode.fo{box-shadow:0 0 0 6px var(--F-soft),inset -6px -6px 0 rgba(0,0,0,.28)}
+.gnode.fc{box-shadow:0 0 0 6px var(--F),inset 0 0 0 200px rgba(47,199,218,.45)}
+.gnode.bo{box-shadow:0 0 0 6px var(--B-soft),inset -6px -6px 0 rgba(0,0,0,.28)}
+.gnode.bc{box-shadow:0 0 0 6px var(--B),inset 0 0 0 200px rgba(242,169,59,.5)}
+.gnode.cur{transform:translate(-50%,-50%) scale(1.15)}
+.gnode.meet{box-shadow:0 0 0 8px var(--meet),0 0 40px 10px rgba(46,204,113,.6),inset 0 0 0 200px rgba(46,204,113,.35)}
+.gnode.inpath{box-shadow:0 0 0 8px var(--path),0 0 40px 10px rgba(224,53,43,.5),inset 0 0 0 200px rgba(224,53,43,.3)}
+.wchip{position:absolute;transform:translate(-50%,-50%);font-family:var(--f-pixel);font-size:30px;font-weight:700;background:#fff;border:3px solid #000;padding:0 12px;box-shadow:3px 3px 0 #000}
+.wchip.lava{background:#ff7a1a;color:#fff;text-shadow:2px 2px 0 #7a2a00}
+.crit-log{position:absolute;left:0;right:0;bottom:-10px;display:flex;gap:16px;align-items:center}
+.crit-log .msg{flex:1;font-family:var(--f-pixel);font-size:26px;font-weight:600;color:#fff;background:rgba(0,0,0,.5);border:3px solid #000;padding:12px 18px;min-height:64px}
+.mu-box{font-family:var(--f-code);font-size:24px;color:#fff;background:rgba(0,0,0,.5);border:3px solid #000;padding:10px 16px;white-space:nowrap}
+.mu-box b{color:var(--meet)}
+.flag-naive,.flag-ok{position:absolute;font-family:var(--f-pixel);font-size:24px;font-weight:700;padding:8px 14px;border:3px solid #000;opacity:0;transition:opacity .4s,transform .4s;transform:translateY(10px)}
+.flag-naive{background:#9e1b13;color:#fff}.flag-ok{background:#17844A;color:#fff}
+.flag-naive.on,.flag-ok.on{opacity:1;transform:none}
+
+/* ---------- S8 / S15 passo a passo ---------- */
+.step-world{left:-30px;top:110px;width:1180px;height:700px}
+.panel-side{position:absolute;right:0;top:120px;width:560px;display:flex;flex-direction:column;gap:18px}
+.log{font-family:var(--f-pixel);font-size:27px;line-height:1.3;font-weight:600;min-height:150px;padding:20px 24px}
+.log .side{font-family:var(--f-hud);font-size:17px;display:block;margin-bottom:8px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{padding:12px 16px;border:3px solid #000;background:rgba(0,0,0,.45);color:#fff}
+.stat .k{font-family:var(--f-hud);font-size:14px;opacity:.85}
+.stat .v{font-family:var(--f-pixel);font-size:40px;font-weight:700;line-height:1.1}
+.stat.F .v{color:var(--F)}.stat.B .v{color:var(--B)}.stat.M .v{color:var(--meet)}.stat.P .v{color:#ffd23f}
+.gauge{padding:14px 18px;border:3px solid #000;background:rgba(0,0,0,.45);color:#fff;font-family:var(--f-code);font-size:20px}
+.gauge .g-track{height:18px;border:3px solid #000;background:#333;margin-top:8px;position:relative}
+.gauge .g-fill{position:absolute;inset:0 auto 0 0;background:var(--F);transition:width .3s}
+.gauge .g-mu{position:absolute;top:-8px;bottom:-8px;width:5px;background:var(--meet);transition:left .3s}
+.progress{height:10px;background:rgba(0,0,0,.4);border:2px solid #000}
+.progress span{display:block;height:100%;background:var(--xp);width:0;transition:width .2s}
+
+/* ---------- S9/S10 heurísticas ---------- */
+.heur{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:18px}
+.heur svg{width:100%;height:180px}
+.problem{margin-top:22px;display:flex;gap:20px;align-items:center;background:#5a1e12;border:4px solid #000;box-shadow:inset 5px 5px 0 #8f3b26,inset -5px -5px 0 #2e0d06;
+  color:#fff;padding:16px 24px;font-size:26px}
+.problem b{font-family:var(--f-pixel);font-size:30px}
+.alt-world{right:-40px;top:70px;width:920px;height:600px}
+.wlabels{position:absolute;inset:0;pointer-events:none}
+.wl{position:absolute;transform:translate(-50%,-100%);font-family:var(--f-title);font-size:21px;font-weight:400;letter-spacing:.02em;color:#fff;background:rgba(10,10,14,.78);
+  border:3px solid #000;padding:2px 9px;white-space:nowrap;transition:opacity .3s}
+.wl .F{color:var(--F)}.wl .B{color:var(--B)}.wl .P{color:#ff7a6e}
+.wl.L{font-size:17px;color:#bfefff}.wl.L.hl{background:#ffd23f;color:#1d1e22}.wl.L.dim{opacity:.45}
+.alt-calc{position:absolute;right:0;top:690px;display:flex;gap:12px;align-items:center}
+.alt-calc .msg{flex:1;font-family:var(--f-title);font-size:25px;font-weight:400;letter-spacing:.015em;line-height:1.3;color:#fff;background:rgba(0,0,0,.55);border:3px solid #000;padding:10px 16px;min-height:92px}
+.alt-calc .F{color:var(--F)}.alt-calc .B{color:var(--B)}.alt-calc .P{color:#ff7a6e}.alt-calc .y{color:#ffd23f}.alt-calc .dimtxt{color:#a9a6b8;font-size:19px}
+.alt-legend{position:absolute;right:0;top:40px;width:900px;justify-content:flex-end;font-size:14px}
+.alt-left{position:absolute;left:0;top:72px;width:820px;display:flex;flex-direction:column;gap:12px}
+.alt-left .gui{padding:14px 24px}.alt-left .gui p{font-size:21px}.alt-left .gui h3{font-size:28px}.alt-left .formula{font-size:24px;margin:8px 0}
+.tabs{display:flex;gap:10px}
+.alt-desc{min-height:130px}
+
+/* ---------- código ---------- */
+.code-wrap{display:grid;grid-template-columns:1220px 1fr;gap:26px;margin-top:20px}
+#code-main{font-size:18.5px;white-space:pre}
+pre.code{font-family:var(--f-code);font-size:19px;line-height:1.42;color:#e6e6ea;background:#111217;border:4px solid #000;
+  box-shadow:inset 4px 4px 0 rgba(255,255,255,.06),0 18px 0 -6px rgba(0,0,0,.4);padding:20px 0;counter-reset:ln;overflow:hidden}
+pre.code .ln{display:block;padding:0 22px 0 70px;position:relative;transition:background .3s,opacity .3s}
+pre.code .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:50px;text-align:right;color:#555a66}
+pre.code.focus .ln{opacity:.35}
+pre.code.focus .ln.hl{opacity:1;background:rgba(47,199,218,.16);box-shadow:inset 6px 0 0 var(--F)}
+.tok-kw{color:#ff7ab2}.tok-ty{color:#6fd0ff}.tok-fn{color:#ffd23f}.tok-num{color:#b48cff}.tok-cmt{color:#6c8a5c;font-style:italic}.tok-str{color:#8be36b}
+.explain{padding:26px 28px}
+.explain .stepn{font-family:var(--f-hud);font-size:18px;color:var(--F)}
+.explain h3{font-size:36px;margin:8px 0 12px;color:#fff}
+.explain p{font-size:24px}
+.dots-steps{display:flex;gap:8px;margin:18px 0}
+.dots-steps i{width:28px;height:12px;background:#3a3b45;border:2px solid #000}
+.dots-steps i.on{background:var(--F)}
+.cards-code{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:18px}
+.cards-code pre.code{font-size:17px;line-height:1.45;padding:14px 0}
+.cards-code pre.code .ln{padding-left:56px}
+.cards-code pre.code .ln::before{width:40px}
+.ccard h4{font-family:var(--f-pixel);font-size:26px;color:#fff;margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.ccard p{font-size:19.5px;line-height:1.42;color:#c9cad3;margin-top:10px}
+.ccard p b{color:#fff}
+.term{font-family:var(--f-code);font-size:18px;line-height:1.45;background:#0a0a0c;color:#c8f7c5;border:4px solid #000;padding:16px 20px;white-space:pre}
+.term .dim{color:#6c7a6a}
+.term .star{color:var(--path);font-weight:700}
+.lab-world{right:-40px;top:80px;width:880px;height:720px}
+
+/* ---------- tabela comparativa ---------- */
+table.cmp{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:6px;margin-top:20px;font-size:23px}
+table.cmp th,table.cmp td{background:var(--paper);border:3px solid #18181b;box-shadow:inset 3px 3px 0 #f5f5f5,inset -3px -3px 0 #666;padding:14px 18px;text-align:left;vertical-align:middle;line-height:1.35}
+table.cmp th{font-family:var(--f-pixel);font-size:30px;background:#8b8b8b;color:#fff;text-shadow:2px 2px 0 #3a3a3a;box-shadow:inset 3px 3px 0 #b5b5b5,inset -3px -3px 0 #555}
+table.cmp th.bi{background:#2b8a95;box-shadow:inset 3px 3px 0 #5fc9d4,inset -3px -3px 0 #145a62}
+table.cmp td.crit{font-family:var(--f-pixel);font-size:27px;font-weight:700;background:#a5a5a5}
+table.cmp td.bi{background:#d2f3f6}
+table.cmp td b{color:#111}
+.cmp-note{margin-top:14px;font-size:22px;color:#16324d;max-width:1650px;line-height:1.45}
+
+/* ---------- demo lado a lado ---------- */
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}
+.duel .side-box{position:relative;height:640px;padding:0}
+.duel .side-head{position:absolute;left:18px;right:18px;top:14px;display:flex;justify-content:space-between;align-items:center;z-index:2}
+.duel .side-head h3{font-size:34px;color:#fff;text-shadow:3px 3px 0 #000}
+.duel .cnt{font-family:var(--f-pixel);font-size:36px;font-weight:700;color:#ffd23f;text-shadow:3px 3px 0 #000}
+.duel .world{inset:56px 0 64px 0}
+.duel .side-log{position:absolute;left:18px;right:18px;bottom:14px;font-family:var(--f-pixel);font-size:22px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);border:3px solid #000;padding:6px 12px;min-height:44px}
+.duel-ctrl{display:flex;gap:14px;align-items:center;margin-top:18px}
+.verdict{font-family:var(--f-pixel);font-size:30px;font-weight:700;color:#fff;margin-left:auto;opacity:0;transition:opacity .5s;text-shadow:3px 3px 0 #000}
+.verdict.on{opacity:1}
+.verdict em{font-style:normal;color:var(--meet)}
+
+/* ---------- vale a pena ---------- */
+.chests{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:28px}
+.chest-panel{padding:28px 30px}
+.chest-panel h3{display:flex;align-items:center;gap:16px;font-size:40px}
+.chest-panel.yes h3{color:#17844A}.chest-panel.no h3{color:#9e1b13}
+.items{display:grid;gap:16px;margin-top:18px}
+.item{display:grid;grid-template-columns:76px 1fr;gap:18px;align-items:center}
+.item .slotbox{width:76px;height:76px;background:#8b8b8b;border:3px solid #000;box-shadow:inset 3px 3px 0 #373737,inset -3px -3px 0 #fff;display:grid;place-items:center}
+.item .slotbox canvas{width:52px;height:52px}
+.item p{font-size:25px}
+
+/* ---------- aplicações ---------- */
+.apps4{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:40px}
+.apps4 .gui{padding:26px 24px;min-height:430px;display:flex;flex-direction:column;gap:14px;transform-style:preserve-3d;transition:transform .25s}
+.apps4 .gui canvas{width:120px;height:120px;background:#8b8b8b;border:3px solid #000;box-shadow:inset 3px 3px 0 #373737}
+.apps4 h3{font-size:32px}
+.apps4 p{font-size:22px}
+
+/* ---------- conclusão ---------- */
+.concl{display:grid;grid-template-columns:repeat(2,1fr);gap:22px;margin-top:26px;width:1100px}
+.concl .gui{display:grid;grid-template-columns:70px 1fr;gap:18px;align-items:start;padding:22px 24px}
+.concl .gui canvas{width:64px;height:64px;border:3px solid #000;background:#8b8b8b}
+.concl h3{font-size:28px;margin-bottom:6px}
+.concl p{font-size:21px}
+.toast{position:absolute;right:-20px;top:0;width:520px;display:flex;gap:18px;align-items:center;background:#212121;border:4px solid #000;
+  box-shadow:inset 3px 3px 0 #555,inset -3px -3px 0 #111;padding:16px 20px;transform:translateX(640px);transition:transform .8s cubic-bezier(.2,1.2,.4,1) 1s}
+.is-active .toast{transform:none}
+.toast canvas{width:64px;height:64px}
+.toast .t1{font-family:var(--f-pixel);font-size:24px;color:#ffd23f;font-weight:700}
+.toast .t2{font-family:var(--f-pixel);font-size:26px;color:#fff;font-weight:600}
+.concl-world{right:-40px;top:150px;width:620px;height:640px}
+
+/* ---------- referências ---------- */
+.refs{margin-top:24px;padding:30px 36px;width:1500px}
+.refs p{font-size:22px;line-height:1.5;margin:0 0 14px;padding-left:34px;text-indent:-34px;color:#2b2c31}
+.thanks{position:absolute;right:20px;bottom:30px;text-align:right}
+.thanks h2{font-size:84px;color:#fff;text-shadow:6px 6px 0 rgba(0,0,0,.3)}
+.thanks p{font-family:var(--f-pixel);font-size:30px;color:#fff;font-weight:600;text-shadow:3px 3px 0 rgba(0,0,0,.3)}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+<!-- ================= HUD fixo ================= -->
+<div class="topbar">
+  <div class="brand"><canvas data-block="grass" width="64" height="64"></canvas>A* BIDIRECIONAL</div>
+  <div class="chip-who" id="who"><span id="who-txt">ABERTURA</span><span class="heads" id="who-heads"></span></div>
+  <div class="count" id="count">01 / 18</div>
+</div>
+
+<!-- ======================================================= 01 CAPA -->
+<section class="slide day s-cover" data-bloco="0" data-who="Equipe" data-init="cover">
+  <div class="clouds"><div class="cloud" style="top:120px;animation-duration:70s;animation-delay:-20s"></div><div class="cloud" style="top:230px;animation-duration:95s;animation-delay:-60s"></div><div class="cloud" style="top:70px;animation-duration:120s;animation-delay:-5s"></div></div>
+  <div class="content">
+    <div class="cover-left">
+      <span class="eyebrow" data-anim style="--d:.05s"><i></i>Estrutura de Dados Não Lineares</span>
+      <h1 data-anim style="--d:.15s">A<span class="star">*</span><br>Bidirecional</h1>
+      <p class="sub" data-anim style="--d:.3s">Duas buscas, <em>um encontro</em>: o caminho mínimo explorando menos o mapa.</p>
+      <div class="team" data-anim style="--d:.45s">
+        <span class="member"><canvas data-head="#2b6cb0" width="8" height="8"></canvas>João</span>
+        <span class="member"><canvas data-head="#c0392b" width="8" height="8"></canvas>Ryan</span>
+        <span class="member"><canvas data-head="#8e44ad" width="8" height="8"></canvas>Gabriel</span>
+        <span class="member"><canvas data-head="#d35400" width="8" height="8"></canvas>Flávio</span>
+        <span class="member"><canvas data-head="#27ae60" width="8" height="8"></canvas>Mário</span>
+      </div>
+    </div>
+    <div class="world cover-world" id="w-cover"><canvas></canvas></div>
+  </div>
+</section>
+
+<!-- ======================================================= 02 CONTEXTO -->
+<section class="slide day" data-bloco="1" data-who="João">
+  <div class="clouds"><div class="cloud" style="top:150px;animation-duration:80s;animation-delay:-40s"></div><div class="cloud" style="top:60px;animation-duration:110s;animation-delay:-80s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 1 · Contexto e problema</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Encontrar caminhos está em todo lugar</h2>
+    <p class="lead" data-anim style="--d:.2s">Um problema recorrente na computação é <b>encontrar caminhos entre pontos</b>, minimizando o custo do percurso: <b>distância, tempo ou recursos</b>.</p>
+    <div class="apps">
+      <div class="gui app" data-anim="drop" style="--d:.3s"><canvas data-icon="pin" width="16" height="16"></canvas><div><h3>GPS e navegação</h3><p>A rota mais curta entre dois endereços.</p></div></div>
+      <div class="gui app" data-anim="drop" style="--d:.4s"><canvas data-icon="pad" width="16" height="16"></canvas><div><h3>Jogos digitais</h3><p>Personagens que desviam de obstáculos no mapa.</p></div></div>
+      <div class="gui app" data-anim="drop" style="--d:.5s"><canvas data-icon="robot" width="16" height="16"></canvas><div><h3>Robótica</h3><p>Trajetórias seguras até um objetivo.</p></div></div>
+      <div class="gui app" data-anim="drop" style="--d:.6s"><canvas data-icon="net" width="16" height="16"></canvas><div><h3>Redes de computadores</h3><p>Rotas eficientes para os pacotes de dados.</p></div></div>
+    </div>
+    <div class="gui sign question" data-anim="drop" style="--d:.85s">
+      <span class="k">PERGUNTA-PROBLEMA</span>
+      <p class="q">Como encontrar o <em>melhor caminho</em> explorando o <em>mínimo possível</em> de posições?</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 03 HEURÍSTICA -->
+<section class="slide day" data-bloco="2" data-who="Ryan">
+  <div class="clouds"><div class="cloud" style="top:100px;animation-duration:90s;animation-delay:-10s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 2 · Base teórica</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Propriedades da heurística</h2>
+    <div class="two">
+      <div class="gui" data-anim="drop" style="--d:.25s">
+        <span class="tag F">Admissível</span>
+        <h3 style="margin-top:14px">Nunca superestima o custo real</h3>
+        <div class="formula">h(n) <span class="y">≤</span> custo real(n → t)</div>
+        <div class="bars-cmp">
+          <div class="bar-row"><span>estimativa h(n)</span><div class="bar-track"><div class="bar-fill h"></div></div><span class="v">7</span></div>
+          <div class="bar-row"><span>custo real</span><div class="bar-track"><div class="bar-fill real" style="transition-delay:.25s"></div></div><span class="v">9</span></div>
+        </div>
+        <p>Se a estimativa nunca passa do real, o A* <b>não descarta</b> o caminho ótimo por achar que ele é caro demais.</p>
+      </div>
+      <div class="gui tri" data-anim="drop" style="--d:.4s">
+        <span class="tag B">Consistente</span>
+        <h3 style="margin-top:14px">Respeita a desigualdade triangular</h3>
+        <div class="formula">h(n) <span class="y">≤</span> c(n, n') + h(n')</div>
+        <svg viewBox="0 0 700 250">
+          <g font-family="Pixelify Sans, monospace" font-weight="700">
+            <line x1="90" y1="200" x2="350" y2="50" stroke="#5a5a5a" stroke-width="8" stroke-dasharray="14 10"/>
+            <line x1="350" y1="50" x2="610" y2="200" stroke="#B86E0E" stroke-width="8"/>
+            <line x1="90" y1="200" x2="610" y2="200" stroke="#14899A" stroke-width="8"/>
+            <rect x="55" y="165" width="70" height="70" fill="#6CB131" stroke="#000" stroke-width="5"/><text x="90" y="212" fill="#fff" font-size="34" text-anchor="middle">n</text>
+            <rect x="315" y="15" width="70" height="70" fill="#6CB131" stroke="#000" stroke-width="5"/><text x="350" y="62" fill="#fff" font-size="34" text-anchor="middle">n'</text>
+            <rect x="575" y="165" width="70" height="70" fill="#F2A93B" stroke="#000" stroke-width="5"/><text x="610" y="212" fill="#fff" font-size="34" text-anchor="middle">t</text>
+            <text x="190" y="110" font-size="28" fill="#3a3a3a">c(n,n')</text>
+            <text x="490" y="110" font-size="28" fill="#B86E0E">h(n')</text>
+            <text x="350" y="245" font-size="28" fill="#14899A" text-anchor="middle">h(n)</text>
+          </g>
+        </svg>
+        <p>Ao expandir um nó, o menor caminho até ele <b>já foi encontrado</b>, então não é preciso reabrir nós.</p>
+      </div>
+    </div>
+    <div class="banner" data-anim="pop" style="--d:.8s"><canvas data-icon="diamond" width="16" height="16"></canvas>Resultado: caminho ótimo garantido</div>
+  </div>
+</section>
+
+<!-- ======================================================= 04 LIMITAÇÃO -->
+<section class="slide dusk" data-bloco="2" data-who="Ryan" data-init="levels">
+  <div class="clouds"><div class="cloud" style="top:140px;animation-duration:100s;animation-delay:-30s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 2 · A limitação do A* clássico</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">A exploração cresce exponencialmente</h2>
+    <div class="lim">
+      <div>
+        <p class="lead" data-anim style="--d:.2s">Mesmo com heurística, o número de nós explorados cresce <b>exponencialmente com a profundidade</b> do caminho.</p>
+        <div class="gui dark" data-anim="drop" style="--d:.35s;margin-top:26px">
+          <h3>Pior caso: <span class="mono" style="color:#ffd23f">O(b<sup>d</sup>)</span></h3>
+          <div class="kv"><b style="color:var(--F)">b</b><span>fator de ramificação (vizinhos por nó)</span><b style="color:var(--B)">d</b><span>profundidade do caminho</span></div>
+        </div>
+        <div class="gui dark" data-anim="drop" style="--d:.5s;margin-top:22px">
+          <p><b>Gargalo:</b> em grafos grandes, como mapas reais, o tempo e a memória crescem rápido demais. É como carregar o mundo inteiro só para atravessar a rua.</p>
+        </div>
+      </div>
+      <div class="gui dark levels" data-anim="drop" style="--d:.3s" id="levels">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+          <span class="hud" style="font-size:18px;color:#c9cad3">b = 10 · d = 6 · escala log</span>
+          <button class="mcbtn small" id="lv-replay">↺ Repetir</button>
+        </div>
+        <div id="lv-rows"></div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:18px">
+          <span class="hud" style="font-size:20px;color:#c9cad3">nós no nível 6<br>10<sup>6</sup> =</span>
+          <span class="big-counter" id="lv-total">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 05 IDEIA CENTRAL -->
+<section class="slide day" data-bloco="3" data-who="João" data-init="idea">
+  <div class="clouds"><div class="cloud" style="top:90px;animation-duration:85s;animation-delay:-50s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 3 · A ideia central</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Duas buscas ao mesmo tempo</h2>
+    <div class="world idea-world" id="w-idea" data-anim="fade" style="--d:.2s"><canvas></canvas></div>
+    <div class="idea-ctrl" data-anim style="--d:.4s">
+      <button class="mcbtn on" id="idea-uni">1 busca (A*)</button>
+      <button class="mcbtn" id="idea-bi">2 buscas (bidirecional)</button>
+      <button class="mcbtn small" data-rot="w-idea" title="Girar câmera">⟳</button>
+      <span class="idea-count" id="idea-count">0 posições</span>
+    </div>
+    <div class="idea-side">
+      <div class="gui" data-anim="drop" style="--d:.3s">
+        <ul class="bul">
+          <li class="f">Uma busca parte da <b>origem s</b> em direção a t.</li>
+          <li class="b">Outra parte do <b>destino t</b> em direção a s.</li>
+          <li>Elas avançam até se <b>encontrar em um vértice comum</b>. Cada uma explora cerca de metade da profundidade.</li>
+          <li class="m">Na grade, a área explorada cai para cerca de metade. Numa árvore de busca (b<sup>d</sup>), o ganho é <b>exponencial</b>.</li>
+        </ul>
+      </div>
+      <div class="gui cmp-card" data-anim="drop" style="--d:.45s">
+        <div class="row"><span class="hud" style="font-size:18px">UNIDIRECIONAL</span><span class="o">O(b<sup>d</sup>)</span></div>
+        <div class="row"><span style="font-size:20px">b = 10, d = 6</span><span class="num" style="color:#9e1b13">1.000.000</span></div>
+        <div class="bar"><span class="u"></span></div>
+      </div>
+      <div class="gui cmp-card" data-anim="drop" style="--d:.6s">
+        <div class="row"><span class="hud" style="font-size:18px">BIDIRECIONAL</span><span class="o">O(2·b<sup>d/2</sup>)</span></div>
+        <div class="row"><span style="font-size:20px">2 · 10³</span><span class="num" style="color:#17844A">2.000</span></div>
+        <div class="bar"><span class="b"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 06 COMO FUNCIONA -->
+<section class="slide day" data-bloco="3" data-who="João" data-init="strip">
+  <div class="clouds"><div class="cloud" style="top:110px;animation-duration:75s;animation-delay:-25s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 3 · Como funciona</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Duas frentes, duas filas de prioridade</h2>
+    <div class="three">
+      <div class="gui" data-anim="drop" style="--d:.2s"><canvas class="ico" data-block="diamondtile" width="16" height="16"></canvas><div><span class="tag F">Busca frontal</span><h3>Parte da origem</h3><p>Fila ordenada por <b>f<sub>F</sub> = g<sub>F</sub> + h<sub>F</sub></b>: prioriza o menor custo estimado até o destino.</p></div></div>
+      <div class="gui" data-anim="drop" style="--d:.35s"><canvas class="ico" data-block="goldtile" width="16" height="16"></canvas><div><span class="tag B">Busca reversa</span><h3>Parte do destino</h3><p>Usa as <b>arestas invertidas</b> e uma heurística que estima o caminho <b>até a origem</b>.</p></div></div>
+      <div class="gui" data-anim="drop" style="--d:.5s"><canvas class="ico" data-block="emeraldtile" width="16" height="16"></canvas><div><span class="tag M">Alternância</span><h3>As frentes se revezam</h3><p>Uma de cada vez, ou expande a <b>menor fronteira</b>. Nosso código usa esta segunda opção (regra de Pohl).</p></div></div>
+    </div>
+    <div class="world strip-world" id="w-strip" data-anim="fade" style="--d:.6s"><canvas></canvas></div>
+  </div>
+</section>
+
+<!-- ======================================================= 07 CRITÉRIO DE PARADA -->
+<section class="slide dusk" data-bloco="3" data-who="Gabriel" data-init="crit">
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 3 · Critério de parada</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Quando parar? O detalhe que decide tudo</h2>
+    <div class="crit">
+      <div>
+        <div class="gui wrong" data-anim="drop" style="--d:.2s"><h3>✗ Erro comum</h3><p>Parar <b>assim que as fronteiras se encontram</b>. O primeiro encontro <b>não garante</b> o caminho ótimo.</p></div>
+        <div class="gui right" data-anim="drop" style="--d:.35s"><h3>✓ Correto</h3><p>Guardar o <b>melhor custo já encontrado μ</b> e parar quando o menor f de uma das filas for ≥ μ (com heurística consistente).</p>
+          <div class="formula" style="font-size:24px">μ ≤ max(<span class="F">min f<sub>F</sub></span>, <span class="B">min f<sub>B</sub></span>)</div>
+          <p style="font-size:19px">Assim está em <b>deveParar()</b> no nosso código. No exemplo ao lado, h = 0 para focar no critério.</p>
+        </div>
+      </div>
+      <div class="graph-box" id="crit-box" data-anim="fade" style="--d:.3s">
+        <svg id="crit-svg" viewBox="0 0 1000 560" preserveAspectRatio="none"></svg>
+        <div class="flag-naive" id="flag-naive" style="left:620px;top:20px">Parada ingênua: custo 6 ✗</div>
+        <div class="flag-ok" id="flag-ok" style="left:390px;top:225px">Parada correta: custo 4 ✓</div>
+        <div class="crit-log" style="bottom:-104px">
+          <button class="mcbtn" id="crit-back">◂</button>
+          <div class="msg" id="crit-msg"></div>
+          <div class="mu-box" id="crit-mu">μ = ∞</div>
+          <button class="mcbtn" id="crit-next">Avançar ▸</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 08 PASSO A PASSO -->
+<section class="slide day" data-bloco="3" data-who="Gabriel" data-init="steps">
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 3 · Exemplo visual passo a passo</span>
+    <div class="world step-world" id="w-steps" data-anim="fade" style="--d:.15s"><canvas></canvas></div>
+    <div class="panel-side">
+      <div class="gui dark log" id="st-log" data-anim="drop" style="--d:.2s"></div>
+      <div class="stats" data-anim style="--d:.3s">
+        <div class="stat F"><div class="k">DIRETA · EXPANDIDOS</div><div class="v" id="st-f">0</div></div>
+        <div class="stat B"><div class="k">REVERSA · EXPANDIDOS</div><div class="v" id="st-b">0</div></div>
+        <div class="stat M"><div class="k">MELHOR CUSTO μ</div><div class="v" id="st-mu">∞</div></div>
+        <div class="stat P"><div class="k">PASSO</div><div class="v" id="st-k">0</div></div>
+      </div>
+      <div class="gauge" data-anim style="--d:.35s"><span id="st-gauge-txt">max(min f) = – · μ = ∞</span><div class="g-track"><div class="g-fill" id="st-gfill"></div><div class="g-mu" id="st-gmu" style="left:100%"></div></div></div>
+      <div class="btnrow" data-anim style="--d:.4s">
+        <button class="mcbtn small" id="st-back">◂</button>
+        <button class="mcbtn small" id="st-next">Avançar ▸</button>
+        <button class="mcbtn small" id="st-play">▶ Tocar</button>
+        <button class="mcbtn small" id="st-reset">↺</button>
+        <button class="mcbtn small" data-rot="w-steps" title="Girar câmera">⟳</button>
+      </div>
+      <div class="legend dark-legend" data-anim style="--d:.5s"><span><i class="lfo"></i>aberta (direta)</span><span><i class="lf"></i>fechada (direta)</span><span><i class="lbo"></i>aberta (reversa)</span><span><i class="lb"></i>fechada (reversa)</span><span><i class="lm"></i>encontro</span><span><i class="lp"></i>caminho</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 09 HEURÍSTICAS BIDIRECIONAL -->
+<section class="slide day" data-bloco="4" data-who="Flávio & Mário">
+  <div class="clouds"><div class="cloud" style="top:80px;animation-duration:95s;animation-delay:-70s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · Heurísticas na versão bidirecional</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Uma heurística para cada direção</h2>
+    <div data-anim style="--d:.2s;display:flex;gap:22px;align-items:center">
+      <div class="formula">A*: f(n) = <span class="g">g(n)</span> + <span class="y">h(n)</span></div>
+      <span style="font-family:var(--f-pixel);font-size:44px;color:#fff;text-shadow:3px 3px 0 rgba(0,0,0,.3)">→</span>
+      <div class="formula"><span class="F">f<sub>F</sub>(n) = g<sub>F</sub>(n) + h<sub>F</sub>(n)</span> &nbsp;·&nbsp; <span class="B">f<sub>B</sub>(n) = g<sub>B</sub>(n) + h<sub>B</sub>(n)</span></div>
+    </div>
+    <div class="heur">
+      <div class="gui" data-anim="drop" style="--d:.3s">
+        <div style="display:flex;justify-content:space-between;align-items:center"><h3>Front-to-end</h3><span class="tag M">usado no nosso código</span></div>
+        <svg viewBox="0 0 800 230" id="svg-fte"></svg>
+        <p>Cada busca estima a distância até a <b>ponta oposta</b>: a direta mira o destino, a reversa mira a origem. <b>Simples e barata</b>, mas não olha a fronteira da outra busca.</p>
+      </div>
+      <div class="gui" data-anim="drop" style="--d:.45s">
+        <h3>Front-to-front</h3>
+        <svg viewBox="0 0 800 230" id="svg-ftf"></svg>
+        <p>Estima a distância até os nós da <b>fronteira oposta</b>. As estimativas são <b>mais precisas</b>, mas o custo computacional é maior, porque é preciso comparar as fronteiras.</p>
+      </div>
+    </div>
+    <div class="problem" data-anim="pop" style="--d:.7s"><canvas data-icon="warn" width="16" height="16" style="width:56px;height:56px"></canvas><div><b>Problema:</b> as buscas podem se cruzar sem se encontrar de forma eficiente.</div></div>
+  </div>
+</section>
+
+<!-- ======================================================= 10 BALANCEADAS + ALT -->
+<section class="slide dusk" data-bloco="4" data-who="Flávio & Mário" data-init="alt">
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · Heurísticas balanceadas e pré-processamento</span>
+    <div class="alt-left">
+      <h2 class="title-mc" data-anim style="--d:.1s;margin:0;font-size:56px">Equilibrar e pré-processar</h2>
+      <div class="gui dark" data-anim="drop" style="--d:.2s">
+        <h3>Potencial médio <span style="font-size:22px;color:#c9cad3">(Ikeda et al., 1994)</span></h3>
+        <div class="formula">p(n) = (<span class="F">h<sub>F</sub>(n)</span> − <span class="B">h<sub>B</sub>(n)</span>) / 2</div>
+        <p>Coordena as duas estimativas e <b>equilibra as duas direções</b> da busca.</p>
+      </div>
+      <div class="gui dark" data-anim="drop" style="--d:.35s">
+        <h3>ALT: A* + Landmarks + Triangle inequality</h3>
+        <p>Escolhe pontos estratégicos (<b>landmarks</b>, os faróis do mapa) e <b>pré-calcula</b> as distâncias deles a todos os nós. Pela desigualdade triangular:</p>
+        <div class="formula" style="font-size:24px">h(v) = max<sub>L</sub> | d(L, t) − d(L, v) |</div>
+              </div>
+      <div class="tabs" data-anim style="--d:.5s">
+        <button class="mcbtn small on" data-lm="rand">Aleatória</button>
+        <button class="mcbtn small" data-lm="far">Farthest Point</button>
+        <button class="mcbtn small" data-lm="planar">Planar Separator</button>
+      </div>
+      <div class="gui alt-desc" id="lm-desc" data-anim style="--d:.55s"></div>
+    </div>
+    <div class="world alt-world" id="w-alt" data-anim="fade" style="--d:.3s"><canvas></canvas></div>
+    <div class="alt-calc" data-anim="drop" style="--d:.45s">
+      <button class="mcbtn small" id="alt-back">◂</button>
+      <button class="mcbtn small" id="alt-next">Avançar ▸</button>
+    </div>
+    <div class="legend alt-legend" data-anim style="--d:.5s"><span><i class="lb"></i>caminho L → t</span><span><i class="lf"></i>caminho L → v</span><span><i style="background:#ffec96"></i>d(L, ·) pré-calculado</span><span><i class="lp"></i>caminho real v → t</span></div>
+  </div>
+</section>
+
+<!-- ======================================================= 11 CÓDIGO PRINCIPAL -->
+<section class="slide cave" data-bloco="4" data-who="Mário" data-init="code">
+  <div class="torch" style="left:60px;top:420px"></div><div class="torch" style="right:60px;top:420px"></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · Código principal do algoritmo</span>
+    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 6px">AEstrelaBidirecional.executar()</h2>
+    <div class="code-wrap">
+      <pre class="code focus" id="code-main" data-anim="fade" style="--d:.2s"></pre>
+      <div class="gui dark explain" data-anim="drop" style="--d:.3s">
+        <span class="stepn" id="cx-n">PASSO 1 / 6</span>
+        <h3 id="cx-t"></h3>
+        <p id="cx-p"></p>
+        <div class="dots-steps" id="cx-dots"></div>
+        <div class="btnrow"><button class="mcbtn small" id="cx-back">◂</button><button class="mcbtn small" id="cx-next">Próximo ▸</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 13 PARADA E CAMINHO -->
+<section class="slide cave" data-bloco="4" data-who="Mário" data-init="lab">
+  <div class="torch" style="left:60px;top:420px"></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 4 · Parada e reconstrução do caminho</span>
+    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Parar com segurança e montar o caminho</h2>
+    <div class="logic">
+      <div class="gui dark logic-card" data-anim="drop" style="--d:.2s">
+        <h3>Quando parar?</h3>
+        <ol>
+          <li><b>μ</b> guarda o custo do <b>melhor caminho completo</b> já achado (começa em <b>∞</b>).</li>
+          <li>O menor f das filas diz o custo <b>mínimo</b> de um caminho ainda não visto.</li>
+          <li>Se μ não passa desse mínimo, <b>nada melhor pode aparecer</b>: para.</li>
+        </ol>
+        <div class="formula">μ ≤ max(<span class="F">min f<sub>F</sub></span>, <span class="B">min f<sub>B</sub></span>) → para</div>
+      </div>
+      <div class="gui dark logic-card" data-anim="drop" style="--d:.35s">
+        <h3>Como o caminho é montado</h3>
+        <ol>
+          <li>Cada busca anota o <b>pai</b> de cada nó: de onde chegou até ali.</li>
+          <li>Do <b class="m">encontro</b>, sobe pelos pais da <b class="f">direta</b> e inverte: <b>origem → encontro</b>.</li>
+          <li>Do encontro, segue os pais da <b class="b">reversa</b>: <b>encontro → destino</b>.</li>
+          <li>Junta as metades: <b>origem → … → encontro → … → destino</b>.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="world lab-world" id="w-lab" data-anim="fade" style="--d:.3s"><canvas></canvas></div>
+  </div>
+</section>
+
+<!-- ======================================================= 14 COMPARATIVO -->
+<section class="slide day" data-bloco="5" data-who="Ryan">
+  <div class="clouds"><div class="cloud" style="top:100px;animation-duration:85s;animation-delay:-15s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 5 · Comparativo</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Dijkstra × A* × A* bidirecional</h2>
+    <table class="cmp">
+      <tr data-anim style="--d:.15s"><th style="width:15%">Critério</th><th>Dijkstra</th><th>A* clássico</th><th class="bi">A* bidirecional</th></tr>
+      <tr data-anim style="--d:.3s"><td class="crit">Nós expandidos</td><td>Muito alto (expande em todas as direções)</td><td>Moderado a baixo (guiado por heurística)</td><td class="bi"><b>Muito baixo</b> (duas frentes menores)</td></tr>
+      <tr data-anim style="--d:.45s"><td class="crit">Memória</td><td>Alta (armazena grande parte do grafo)</td><td>Alta (O(b<sup>d</sup>) no pior caso)</td><td class="bi"><b>Menor na prática</b> (menos nós, mas mantém 2 filas)</td></tr>
+      <tr data-anim style="--d:.6s"><td class="crit">Otimalidade</td><td>Garantida (pesos ≥ 0)</td><td>Garantida (heurística admissível/consistente)</td><td class="bi">Garantida (heurística consistente + <b>critério μ</b>)</td></tr>
+      <tr data-anim style="--d:.75s"><td class="crit">Grafo reversível</td><td>Não exige</td><td>Não exige</td><td class="bi"><b>Sim</b> (exige arestas invertidas e destino conhecido)</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ======================================================= 15 DEMONSTRAÇÃO -->
+<section class="slide day" data-bloco="5" data-who="João" data-init="duel">
+  <div class="content" style="top:120px">
+    <span class="eyebrow" data-anim><i></i>Bloco 5 · Demonstração: o mesmo mapa, dois algoritmos</span>
+    <div class="duel">
+      <div class="gui dark side-box" data-anim="drop" style="--d:.15s">
+        <div class="side-head"><h3>A* clássico</h3><span class="cnt" id="du-a-cnt">0 nós</span></div>
+        <div class="world" id="w-du-a"><canvas></canvas></div>
+        <div class="side-log" id="du-a-log"></div>
+      </div>
+      <div class="gui dark side-box" data-anim="drop" style="--d:.3s">
+        <div class="side-head"><h3>A* bidirecional</h3><span class="cnt" id="du-b-cnt">0 nós</span></div>
+        <div class="world" id="w-du-b"><canvas></canvas></div>
+        <div class="side-log" id="du-b-log"></div>
+      </div>
+    </div>
+    <div class="duel-ctrl" data-anim style="--d:.45s">
+      <button class="mcbtn small" id="du-back">◂</button>
+      <button class="mcbtn small" id="du-next">Avançar ▸</button>
+      <button class="mcbtn small" id="du-play">▶ Tocar</button>
+      <button class="mcbtn small" id="du-end">⏭ Final</button>
+      <button class="mcbtn small" id="du-reset">↺</button>
+      <button class="mcbtn small" id="du-rot" title="Girar câmera">⟳</button>
+      <div class="legend dark-legend" style="margin-left:10px"><span><i class="lf"></i>direta</span><span><i class="lb"></i>reversa</span><span><i class="lm"></i>encontro</span><span><i class="lp"></i>caminho</span></div>
+      <div class="verdict" id="du-verdict"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 16 QUANDO VALE -->
+<section class="slide day" data-bloco="5" data-who="Gabriel">
+  <div class="clouds"><div class="cloud" style="top:130px;animation-duration:90s;animation-delay:-45s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 5 · Quando vale a pena (e quando não)</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Nem todo mapa precisa de duas buscas</h2>
+    <div class="chests">
+      <div class="gui chest-panel yes" data-anim="drop" style="--d:.2s">
+        <h3><canvas data-icon="check" width="16" height="16" style="width:52px;height:52px"></canvas>Vale a pena</h3>
+        <div class="items">
+          <div class="item"><div class="slotbox"><canvas data-icon="map" width="16" height="16"></canvas></div><p><b>Grafos grandes</b>, onde cortar a profundidade pela metade faz diferença.</p></div>
+          <div class="item"><div class="slotbox"><canvas data-icon="pin" width="16" height="16"></canvas></div><p><b>Origem e destino conhecidos</b>, para que a busca reversa tenha de onde partir.</p></div>
+          <div class="item"><div class="slotbox"><canvas data-icon="compass" width="16" height="16"></canvas></div><p><b>Heurística razoável</b>: boa o bastante para guiar, sem ser perfeita.</p></div>
+        </div>
+      </div>
+      <div class="gui chest-panel no" data-anim="drop" style="--d:.35s">
+        <h3><canvas data-icon="cross" width="16" height="16" style="width:52px;height:52px"></canvas>Não compensa</h3>
+        <div class="items">
+          <div class="item"><div class="slotbox"><canvas data-icon="arrow" width="16" height="16"></canvas></div><p><b>Heurística quase perfeita</b>: o A* já vai direto ao destino.</p></div>
+          <div class="item"><div class="slotbox"><canvas data-icon="chests" width="16" height="16"></canvas></div><p><b>Destino ambíguo</b> ou com vários objetivos.</p></div>
+          <div class="item"><div class="slotbox"><canvas data-icon="queue" width="16" height="16"></canvas></div><p><b>Custo extra</b> de gerenciar duas filas e o critério de parada.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 17 APLICAÇÕES -->
+<section class="slide day" data-bloco="5" data-who="Flávio">
+  <div class="clouds"><div class="cloud" style="top:90px;animation-duration:100s;animation-delay:-35s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 5 · Aplicações</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">Onde o A* bidirecional aparece</h2>
+    <div class="apps4">
+      <div class="gui tilt" data-anim="drop" style="--d:.2s"><canvas data-icon="pin" width="16" height="16"></canvas><h3>Mapas e navegação</h3><p>Cálculo de rotas entre localidades, otimizando trajetos e reduzindo o tempo de deslocamento.</p></div>
+      <div class="gui tilt" data-anim="drop" style="--d:.32s"><canvas data-icon="pad" width="16" height="16"></canvas><h3>Jogos (pathfinding)</h3><p>Movimentação inteligente de personagens e NPCs, encontrando caminhos eficientes em cenários virtuais.</p></div>
+      <div class="gui tilt" data-anim="drop" style="--d:.44s"><canvas data-icon="robot" width="16" height="16"></canvas><h3>Robótica</h3><p>Planejamento de trajetórias para robôs, desviando de obstáculos até o destino.</p></div>
+      <div class="gui tilt" data-anim="drop" style="--d:.56s"><canvas data-icon="net" width="16" height="16"></canvas><h3>Roteamento em redes</h3><p>Caminhos eficientes para a transmissão de dados, considerando custos e condições da rede.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 18 CONCLUSÃO -->
+<section class="slide day" data-bloco="6" data-who="Mário" data-init="concl">
+  <div class="clouds"><div class="cloud" style="top:120px;animation-duration:80s;animation-delay:-60s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Bloco 6 · Conclusão</span>
+    <h2 class="title-mc" data-anim style="--d:.1s">O que levar daqui</h2>
+    <div class="concl">
+      <div class="gui" data-anim="drop" style="--d:.2s"><canvas data-block="emeraldtile" width="16" height="16"></canvas><div><h3>Duas buscas menores</h3><p>Trocar uma busca profunda por duas rasas: <b>O(b<sup>d</sup>) → O(2·b<sup>d/2</sup>)</b>.</p></div></div>
+      <div class="gui" data-anim="drop" style="--d:.3s"><canvas data-icon="diamond" width="16" height="16"></canvas><div><h3>Ótimo, com regras</h3><p>A otimalidade exige <b>heurística consistente</b> e o <b>critério μ</b>.</p></div></div>
+      <div class="gui" data-anim="drop" style="--d:.4s"><canvas data-icon="warn" width="16" height="16"></canvas><div><h3>Cuidados na implementação</h3><p><b>Critério de parada</b> (não parar no 1º encontro) e <b>consistência da heurística</b>.</p></div></div>
+      <div class="gui" data-anim="drop" style="--d:.5s"><canvas data-icon="map" width="16" height="16"></canvas><div><h3>Onde brilha</h3><p>Grafos grandes, com <b>origem e destino conhecidos</b> e heurística razoável.</p></div></div>
+    </div>
+    <div class="world concl-world" id="w-concl" data-anim="fade" style="--d:.4s"><canvas></canvas></div>
+    <div class="toast"><canvas data-icon="diamond" width="16" height="16"></canvas><div><div class="t1">Conquista obtida!</div><div class="t2">Caminho ótimo encontrado</div></div></div>
+  </div>
+</section>
+
+<!-- ======================================================= 19 REFERÊNCIAS -->
+<section class="slide day" data-bloco="6" data-who="Equipe">
+  <div class="clouds"><div class="cloud" style="top:80px;animation-duration:90s;animation-delay:-20s"></div></div>
+  <div class="content">
+    <span class="eyebrow" data-anim><i></i>Referências (ABNT)</span>
+    <div class="gui refs" data-anim="drop" style="--d:.15s">
+      <p>HOLTE, R. C. <i>et al.</i> Bidirectional search that is guaranteed to meet in the middle. In: AAAI CONFERENCE ON ARTIFICIAL INTELLIGENCE, 30., 2016, Phoenix. <b>Proceedings</b> [...]. Palo Alto: AAAI Press, 2016. p. 3411-3417.</p>
+      <p>IKEDA, T. <i>et al.</i> A fast algorithm for finding better routes by AI search techniques. In: VEHICLE NAVIGATION AND INFORMATION SYSTEMS CONFERENCE, 1994, Yokohama. <b>Proceedings</b> [...]. New York: IEEE, 1994. p. 291-296.</p>
+      <p>PIJLS, W.; POST, H. <b>Yet another bidirectional algorithm for shortest paths</b>. Rotterdam: Erasmus University, Econometric Institute, 2009. (Report EI 2009-10).</p>
+      <p>POHL, I. Bi-directional search. In: MELTZER, B.; MICHIE, D. (ed.). <b>Machine Intelligence 6</b>. Edinburgh: Edinburgh University Press, 1971. p. 127-140.</p>
+      <p>RUSSELL, S.; NORVIG, P. <b>Inteligência artificial</b>: uma abordagem moderna. 4. ed. Rio de Janeiro: GEN LTC, 2022.</p>
+    </div>
+    <div class="thanks" data-anim="pop" style="--d:.5s"><h2>Obrigado!</h2><p>Perguntas?</p></div>
+  </div>
+</section>
+
+<div class="hotbar-wrap">
+  <div class="xp"><span id="xp"></span><div class="xp-lvl" id="xp-lvl">1</div></div>
+  <div class="hotbar" id="hotbar"></div>
+</div>
+</div>
+<div class="hint" id="hint">← → slides · ↑ ↓ passos da animação · P tocar · R girar câmera · F tela cheia</div>
+<script>
+/* =====================================================================
+   ALGORITMO — espelho fiel de Busca.java e AEstrelaBidirecional.java
+   (mesma regra de escolha de lado, mesmo desempate do menor F,
+    mesmo critério de parada de Pohl)
+   ===================================================================== */
+const INF = Infinity;
+
+/** Grafo em grade a partir de um mapa de texto. */
+function gridGraph(rows) {
+  const R = rows.length, C = rows[0].length;
+  const cells = rows.map(l => l.split(''));
+  const WALK = new Set(['.', 'S', 'T', ',', 'p']);
+  let partida = -1; const saidas = [];
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    if (cells[r][c] === 'S') partida = r * C + c;
+    if (cells[r][c] === 'T') saidas.push(r * C + c);
+  }
+  const livre = v => WALK.has(cells[(v / C) | 0][v % C]);
+  return {
+    R, C, cells, partida, saidas, n: R * C, livre,
+    vizinhos(v) {
+      const l = (v / C) | 0, c = v % C, out = [];
+      for (const [dl, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const nl = l + dl, nc = c + dc;
+        if (nl >= 0 && nl < R && nc >= 0 && nc < C && livre(nl * C + nc)) out.push({ v: nl * C + nc, w: 1 });
+      }
+      return out;
+    },
+    manhattan(a, b) { return Math.abs(((a / C) | 0) - ((b / C) | 0)) + Math.abs(a % C - b % C); }
+  };
+}
+
+/** Uma das buscas (direta ou reversa). h(v) = heurística até a ponta oposta. */
+class Busca {
+  constructor(g, origens, h) {
+    this.g = g; this.h = h;
+    this.aberta = []; this.fechada = new Uint8Array(g.n); this.alc = new Uint8Array(g.n);
+    this.F = new Array(g.n).fill(0); this.G = new Array(g.n).fill(0); this.H = new Array(g.n).fill(0);
+    this.pai = new Array(g.n).fill(-1); this.expandidos = 0;
+    for (const o of origens) {
+      this.G[o] = 0; this.H[o] = h(o); this.F[o] = this.H[o]; this.pai[o] = -1;
+      this.alc[o] = 1; this.aberta.push(o);
+    }
+  }
+  menorF() { let cur = this.aberta[0]; for (const q of this.aberta) if (this.F[q] < this.F[cur]) cur = q; return cur; }
+  valorMinimoF() { return this.aberta.length ? this.F[this.menorF()] : INF; }
+  vazia() { return this.aberta.length === 0; }
+  passo() {
+    const at = [];
+    const cur = this.menorF();
+    this.aberta.splice(this.aberta.indexOf(cur), 1);
+    this.fechada[cur] = 1; this.expandidos++;
+    for (const { v: adj, w } of this.g.vizinhos(cur)) {
+      if (this.fechada[adj]) continue;
+      const novoG = this.G[cur] + w;
+      if (!this.alc[adj]) {
+        this.aberta.push(adj); this.alc[adj] = 1; this.pai[adj] = cur;
+        this.G[adj] = novoG; this.H[adj] = this.h(adj); this.F[adj] = novoG + this.H[adj]; at.push(adj);
+      } else if (novoG < this.G[adj]) {
+        this.pai[adj] = cur; this.G[adj] = novoG; this.F[adj] = novoG + this.H[adj]; at.push(adj);
+      }
+    }
+    return { cur, at };
+  }
+}
+
+/** Gera a execução do A* bidirecional evento por evento. */
+function rodarBidirecional(g, hF, hB, origem, destinos) {
+  const direta = new Busca(g, [origem], hF);
+  const reversa = new Busca(g, destinos, hB);
+  let mu = INF, encontro = -1;
+  const ev = [];
+  const deveParar = () => mu !== INF && mu <= Math.max(direta.valorMinimoF(), reversa.valorMinimoF());
+  let primeiroEncontro = null;
+  while (!direta.vazia() && !reversa.vazia() && !deveParar()) {
+    const ladoDir = direta.aberta.length <= reversa.aberta.length;
+    const lado = ladoDir ? direta : reversa;
+    const { cur, at } = lado.passo();
+    let novoMu = false;
+    for (const v of at) {
+      if (direta.alc[v] && reversa.alc[v]) {
+        const custo = direta.G[v] + reversa.G[v];
+        if (primeiroEncontro === null) primeiroEncontro = { v, custo };
+        if (custo < mu) { mu = custo; encontro = v; novoMu = true; }
+      }
+    }
+    ev.push({
+      lado: ladoDir ? 'F' : 'B', cur, at: at.slice(), mu, encontro, novoMu,
+      g: lado.G[cur], h: lado.H[cur], f: lado.F[cur],
+      minF: direta.valorMinimoF(), minB: reversa.valorMinimoF(),
+      expF: direta.expandidos, expB: reversa.expandidos
+    });
+  }
+  const caminho = [];
+  if (encontro !== -1) {
+    for (let v = encontro; v !== -1; v = direta.pai[v]) caminho.push(v);
+    caminho.reverse();
+    for (let v = reversa.pai[encontro]; v !== -1; v = reversa.pai[v]) caminho.push(v);
+  }
+  return { ev, caminho, mu, encontro, direta, reversa, primeiroEncontro };
+}
+
+/** A* clássico (unidirecional) — para quando tira um destino da lista aberta. */
+function rodarAEstrela(g, h, origem, destinos) {
+  const b = new Busca(g, [origem], h);
+  const alvo = new Set(destinos);
+  const ev = []; let fim = -1;
+  while (!b.vazia()) {
+    const cur = b.menorF();
+    if (alvo.has(cur)) { fim = cur; b.expandidos++; b.aberta.splice(b.aberta.indexOf(cur), 1); b.fechada[cur] = 1;
+      ev.push({ lado: 'F', cur, at: [], g: b.G[cur], h: b.H[cur], f: b.F[cur], fim: true, expF: b.expandidos }); break; }
+    const { at } = b.passo();
+    ev.push({ lado: 'F', cur, at: at.slice(), g: b.G[cur], h: b.H[cur], f: b.F[cur], expF: b.expandidos });
+  }
+  const caminho = [];
+  if (fim !== -1) { for (let v = fim; v !== -1; v = b.pai[v]) caminho.push(v); caminho.reverse(); }
+  return { ev, caminho, custo: fim !== -1 ? b.G[fim] : -1, busca: b };
+}
+
+if (typeof module !== 'undefined') module.exports = { gridGraph, Busca, rodarBidirecional, rodarAEstrela };
+/* =====================================================================
+   TEXTURAS PROCEDURAIS 16x16 (geradas em tempo real, sem imagens externas)
+   ===================================================================== */
+const TEX = {};
+function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+function mkTex(name, fn, size = 16) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'); fn(x, rng(hashStr(name)), size); TEX[name] = c; return c;
+}
+const px = (x, X, Y, col) => { x.fillStyle = col; x.fillRect(X, Y, 1, 1); };
+function noise(x, r, pal, w = 16, h = 16, y0 = 0) { for (let Y = y0; Y < y0 + h; Y++) for (let X = 0; X < w; X++) px(x, X, Y, pal[(r() * pal.length) | 0]); }
+
+const PAL = {
+  grass: ['#5E9E2B', '#6CB131', '#7BBE3A', '#59932A', '#86C442', '#68A82F'],
+  dirt: ['#8B5A2B', '#79502A', '#946336', '#6B4423', '#A06B3C'],
+  stone: ['#8A8A8A', '#7A7A7A', '#999999', '#6E6E6E', '#A3A3A3'],
+  sand: ['#DCCB8E', '#E6D79E', '#CDBA7A', '#D6C384'],
+  leaves: ['#2F7A1F', '#3B8F27', '#25611A', '#47A030', '#2A6E1C'],
+};
+
+function buildTextures() {
+  mkTex('grass_top', (x, r) => { noise(x, r, PAL.grass); });
+  mkTex('grass_flowers', (x, r) => { noise(x, r, PAL.grass); });
+  mkTex('dirt', (x, r) => { noise(x, r, PAL.dirt); });
+  mkTex('grass_side', (x, r) => {
+    noise(x, r, PAL.dirt);
+    noise(x, r, PAL.grass, 16, 3, 0);
+    for (let X = 0; X < 16; X++) { if (r() < .55) px(x, X, 3, PAL.grass[(r() * 6) | 0]); if (r() < .2) px(x, X, 4, PAL.grass[3]); }
+  });
+  mkTex('stone', (x, r) => {
+    noise(x, r, PAL.stone);
+    for (let i = 0; i < 5; i++) { let X = (r() * 16) | 0, Y = (r() * 16) | 0; for (let k = 0; k < 4; k++) { px(x, X, Y, '#5f5f5f'); X = (X + (r() < .5 ? 1 : 0)) % 16; Y = (Y + 1) % 16; } }
+  });
+  mkTex('cobble', (x, r) => {
+    x.fillStyle = '#5b5b5b'; x.fillRect(0, 0, 16, 16);
+    const blobs = [[0, 0, 6, 5], [6, 0, 5, 4], [11, 0, 5, 6], [0, 5, 4, 6], [4, 4, 7, 5], [11, 6, 5, 4], [0, 11, 6, 5], [6, 9, 5, 7], [11, 10, 5, 6]];
+    for (const [bx, by, bw, bh] of blobs) {
+      for (let Y = by + 1; Y < by + bh; Y++) for (let X = bx + 1; X < bx + bw; X++) px(x, X % 16, Y % 16, PAL.stone[(r() * 5) | 0]);
+      for (let X = bx + 1; X < bx + bw; X++) px(x, X % 16, (by + 1) % 16, '#b3b3b3');
+    }
+  });
+  mkTex('mossy', (x, r) => {
+    x.drawImage(TEX.cobble, 0, 0);
+    for (let i = 0; i < 40; i++) px(x, (r() * 16) | 0, (r() * 16) | 0, PAL.leaves[(r() * 5) | 0]);
+  });
+  mkTex('sand', (x, r) => { noise(x, r, PAL.sand); });
+  mkTex('leaves', (x, r) => {
+    noise(x, r, PAL.leaves);
+    for (let i = 0; i < 26; i++) px(x, (r() * 16) | 0, (r() * 16) | 0, '#1a4a10');
+    for (let i = 0; i < 10; i++) px(x, (r() * 16) | 0, (r() * 16) | 0, '#5DBA3E');
+  });
+  mkTex('log_side', (x, r) => {
+    for (let X = 0; X < 16; X++) { const base = X % 4 === 0 ? '#4E3820' : (X % 3 ? '#6B4F2A' : '#7A5C33'); for (let Y = 0; Y < 16; Y++) px(x, X, Y, r() < .15 ? '#5A4122' : base); }
+  });
+  mkTex('log_top', (x, r) => {
+    for (let Y = 0; Y < 16; Y++) for (let X = 0; X < 16; X++) {
+      const d = Math.max(Math.abs(X - 7.5), Math.abs(Y - 7.5));
+      px(x, X, Y, d > 6.5 ? '#5A4122' : (Math.floor(d) % 2 ? '#B48A55' : '#9C7442'));
+    }
+  });
+  mkTex('planks', (x, r) => {
+    for (let Y = 0; Y < 16; Y++) for (let X = 0; X < 16; X++) px(x, X, Y, Y % 4 === 3 ? '#6b4a22' : ['#A87B45', '#9A6F3C', '#B5874F'][(r() * 3) | 0]);
+    for (let Y = 0; Y < 4; Y++) px(x, (Y * 5 + 3) % 16, Y * 4 + 1, '#6b4a22');
+  });
+  mkTex('chest', (x, r) => {
+    x.drawImage(TEX.planks, 0, 0);
+    x.fillStyle = '#3b2410'; x.fillRect(0, 0, 16, 1); x.fillRect(0, 15, 16, 1); x.fillRect(0, 0, 1, 16); x.fillRect(15, 0, 1, 16); x.fillRect(0, 6, 16, 1);
+  });
+  for (let f = 0; f < 8; f++) mkTex('water' + f, (x) => {
+    for (let Y = 0; Y < 16; Y++) for (let X = 0; X < 16; X++) {
+      const v = Math.sin((X + Y * .6 + f * 2) / 2.2) + Math.sin((X * .5 - Y + f * 2) / 3);
+      px(x, X, Y, v > 1.1 ? '#7FC4FF' : v > .3 ? '#4C9DF0' : v > -.6 ? '#3A8EE6' : '#2E7FD8');
+    }
+  });
+  // blocos "de minério" para ícones e legendas
+  const oreTile = (name, base, gem, light) => mkTex(name, (x, r) => {
+    x.drawImage(TEX.stone, 0, 0);
+    const spots = [[3, 3], [10, 2], [6, 8], [12, 10], [2, 12], [9, 13]];
+    for (const [sx, sy] of spots) { px(x, sx, sy, gem); px(x, sx + 1, sy, light); px(x, sx, sy + 1, base); px(x, sx + 1, sy + 1, gem); }
+  });
+  oreTile('diamondtile', '#14899A', '#2FC7DA', '#BFF3F9');
+  oreTile('goldtile', '#B86E0E', '#F2A93B', '#FFE5B8');
+  oreTile('emeraldtile', '#17844A', '#2ECC71', '#B6F5CF');
+
+  // versões "tingidas" da grama (visitas das buscas)
+  const tint = (name, src, rgb, amt) => mkTex(name, (x) => {
+    x.drawImage(src, 0, 0);
+    const d = x.getImageData(0, 0, 16, 16), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      const l = (a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11) / 150;
+      for (let k = 0; k < 3; k++) a[i + k] = a[i + k] * (1 - amt) + Math.min(255, rgb[k] * l) * amt;
+    }
+    x.putImageData(d, 0, 0);
+  });
+  tint('F_open', TEX.grass_top, [190, 245, 250], .62);
+  tint('F_closed', TEX.grass_top, [47, 199, 218], .88);
+  tint('B_open', TEX.grass_top, [255, 232, 180], .62);
+  tint('B_closed', TEX.grass_top, [242, 169, 59], .88);
+  tint('FB', TEX.grass_top, [46, 204, 113], .85);
+  tint('path_top', TEX.stone, [235, 60, 45], .9);
+  tint('path_side', TEX.stone, [160, 30, 20], .9);
+  tint('beacon', TEX.stone, [120, 230, 255], .6);
+
+  // rosto genérico 8x8 dos exploradores
+  mkTex('face', (x) => {
+    const rows = ['HHHHHHHH', 'HHHHHHHH', 'SSSSSSSS', 'SWESSEWS', 'SSSSSSSS', 'SSSNNSSS', 'SSMMMMSS', 'SSSSSSSS'];
+    const col = { H: '#4a2f1b', S: '#E0A97A', W: '#ffffff', E: '#2c4a8a', N: '#c98d63', M: '#9c5a3c' };
+    rows.forEach((row, Y) => [...row].forEach((ch, X) => px(x, X, Y, col[ch])));
+  }, 8);
+  mkTex('hair', (x) => { x.fillStyle = '#4a2f1b'; x.fillRect(0, 0, 8, 8); x.fillStyle = '#5a3a22'; x.fillRect(2, 2, 3, 2); }, 8);
+  mkTex('head_side', (x) => {
+    const rows = ['HHHHHHHH', 'HHHHHHHH', 'HHHSSSSS', 'HHSSSSSS', 'HSSSSSSS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS'];
+    const col = { H: '#4a2f1b', S: '#D69B6C' };
+    rows.forEach((row, Y) => [...row].forEach((ch, X) => px(x, X, Y, col[ch])));
+  }, 8);
+
+  // texturas expostas ao CSS
+  const root = document.documentElement.style;
+  const url = c => `url(${c.toDataURL()})`;
+  root.setProperty('--tex-grass-top', url(TEX.grass_top));
+  root.setProperty('--tex-grass-side', url(TEX.grass_side));
+  root.setProperty('--tex-dirt', url(TEX.dirt));
+  root.setProperty('--tex-stone', url(TEX.stone));
+}
+
+/* ---------- ícones de pixel art 16x16 ---------- */
+const ICONS = {
+  pin: { p: { R: '#D23A2E', r: '#9E1B13', W: '#ffffff', G: '#6CB131', g: '#4C8A22' }, m: [
+    '................', '.....RRRRRR.....', '....RRRRRRRR....', '...RRRWWWWRRR...', '...RRWWWWWWRr...', '...RRWWWWWWRr...', '...RRRWWWWRRr...', '....RRRRRRRr....',
+    '.....RRRRRr.....', '......RRRr......', '.......Rr.......', '....GGGGGGGG....', '..GGgGGGGGgGGG..', '..GgGGGgGGGGgG..', '...GGGGGGGGGG...', '................'] },
+  pad: { p: { K: '#1f1f1f', D: '#5A5A5A', d: '#444', W: '#ffffff', R: '#E0352B', Y: '#ffd23f', B: '#2FC7DA', E: '#2ECC71' }, m: [
+    '................', '................', '................', '...KKKKKKKKKK...', '..KDDDDDDDDDDK..', '.KDDWDDDDDDRDDK.', '.KDWWWDDDDBDYDK.', '.KDDWDDDDDDEDDK.',
+    '.KDDDDDKKDDDDDK.', '.KDDDDK..KDDDDK.', '..KddK....KddK..', '...KK......KK...', '................', '................', '................', '................'] },
+  robot: { p: { K: '#1f1f1f', S: '#A9B2BC', s: '#7d8690', C: '#2FC7DA', R: '#E0352B', G: '#2ECC71', Y: '#ffd23f' }, m: [
+    '.......YY.......', '.......KK.......', '...KKKKKKKKKK...', '...KSSSSSSSsK...', '...KSCCSSCCsK...', '...KSCCSSCCsK...', '...KSSSSSSSsK...', '...KSKKKKKKsK...',
+    '...KKKKKKKKKK...', '.....KSSSsK.....', '..KKKKKKKKKKKK..', '..KSSSSSSSSSsK..', '..KSSRSSSSGSsK..', '..KSSSSSSSSSsK..', '..KKKKKKKKKKKK..', '................'] },
+  net: { p: { B: '#2c3e50', C: '#2ECC71', L: '#E0352B' }, m: [
+    '................', '......BBBB......', '......BCCB......', '......BBBB......', '.......LL.......', '.......LL.......', '...LLLLLLLLLL...', '...L........L...',
+    '..BBBB....BBBB..', '..BCCB....BCCB..', '..BBBB....BBBB..', '...L........L...', '...LLLLLLLLLL...', '.......LL.......', '......BBBB......', '......BCCB......'] },
+  diamond: { p: { K: '#0b3b40', D: '#14899A', C: '#2FC7DA', L: '#BFF3F9', W: '#ffffff' }, m: [
+    '................', '................', '....KKKKKKKK....', '...KLWLCCLLCK...', '..KLWLCCCCLCCK..', '.KLLCCCCCCCCCDK.', '.KCCCCCCCCCCCDK.', '..KCCCCCCCCCDK..',
+    '...KCCCCCCCDK...', '....KCCCCCDK....', '.....KCCCDK.....', '......KCDK......', '.......KK.......', '................', '................', '................'] },
+  check: { p: { G: '#2ECC71', g: '#17844A', K: '#0a3a1c' }, m: [
+    '................', '................', '.............KK.', '............KGGK', '...........KGGgK', '..........KGGgK.', '.KK......KGGgK..', 'KGGK....KGGgK...',
+    'KgGGK..KGGgK....', '.KgGGKKGGgK.....', '..KgGGGGgK......', '...KgGGgK.......', '....KggK........', '.....KK.........', '................', '................'] },
+  cross: { p: { R: '#E0352B', r: '#9E1B13', K: '#3a0a06' }, m: [
+    '................', '.KK..........KK.', 'KRRK........KRRK', 'KrRRK......KRRrK', '.KrRRK....KRRrK.', '..KrRRK..KRRrK..', '...KrRRKKRRrK...', '....KrRRRRrK....',
+    '....KRRRRRRK....', '...KRRrKKrRRK...', '..KRRrK..KrRRK..', '.KRRrK....KrRRK.', 'KRRrK......KrRRK', 'KrrK........KrrK', '.KK..........KK.', '................'] },
+  warn: { p: { Y: '#ffd23f', y: '#c99a10', K: '#2a2000' }, m: [
+    '.......KK.......', '......KYYK......', '......KYYK......', '.....KYYYYK.....', '.....KYKKYK.....', '....KYYKKYYK....', '....KYYKKYYK....', '...KYYYKKYYYK...',
+    '...KYYYKKYYYK...', '..KYYYYKKYYYYK..', '..KYYYYYYYYYYK..', '.KYYYYYKKYYYYYK.', '.KYYYYYKKYYYYYK.', 'KyyyyyyyyyyyyyyK', 'KKKKKKKKKKKKKKKK', '................'] },
+  map: { p: { P: '#e8dcb5', p: '#cdbd8e', K: '#3b2410', R: '#E0352B', G: '#6CB131', B: '#3A8EE6' }, m: [
+    '................', '.KKKKKKKKKKKKKK.', '.KPPPPPPGGPPPPK.', '.KPGGPPPGGPPBPK.', '.KPGGPRRPPPPBPK.', '.KPPPRPPRPPBBPK.', '.KPPRPPPPRPBPPK.', '.KPPRPPPPPRPPPK.',
+    '.KpPPRPBBPPRPPK.', '.KPPPPRBPPPPRPK.', '.KPGGPPRRPPPRPK.', '.KPGGPPPPRRRRPK.', '.KpPPPPPPPPPPpK.', '.KKKKKKKKKKKKKK.', '................', '................'] },
+  compass: { p: { K: '#2b2b2b', S: '#c9c9c9', s: '#8f8f8f', R: '#E0352B', W: '#ffffff', D: '#555' }, m: [
+    '................', '.....KKKKKK.....', '...KKSSSSSSKK...', '..KSSWWWWWWsSK..', '..KSWWWWRWWWsK..', '.KSWWWWWRWWWWsK.', '.KSWWWWRRWWWWsK.', '.KSWWWWRRDWWWsK.',
+    '.KSWWWWDDWWWWsK.', '.KSWWWWDWWWWWsK.', '..KSWWWDWWWWsK..', '..KSsWWWWWWssK..', '...KKsssssskK...', '.....KKKKKK.....', '................', '................'] },
+  arrow: { p: { Y: '#ffd23f', y: '#c99a10', K: '#2a2000' }, m: [
+    '................', '................', '.........KK.....', '.........KYK....', '.........KYYK...', '.KKKKKKKKKYYYK..', '.KYYYYYYYYYYYYK.', '.KYYYYYYYYYYYYYK',
+    '.KyyyyyyyyyyyyYK', '.KyyyyyyyyyyyyK.', '.KKKKKKKKKyyyK..', '.........KyyK...', '.........KyK....', '.........KK.....', '................', '................'] },
+  chests: { p: { K: '#2b1a08', P: '#A87B45', p: '#7a5426', Y: '#ffd23f', Q: '#9c9c9c' }, m: [
+    '................', '................', 'KKKKKKK.........', 'KPPPPPK..KKKKKKK', 'KpppppK..KPPPPPK', 'KKKYKKK..KpppppK', 'KPPYPPK..KKKYKKK', 'KPPPPPK..KPPYPPK',
+    'KKKKKKK..KPPPPPK', '.........KKKKKKK', '....QQQ.........', '....Q.Q...QQQ...', '......Q...Q.Q...', '.....Q......Q...', '.....Q.....Q....', '...........Q....'] },
+  queue: { p: { K: '#1f1f1f', C: '#2FC7DA', B: '#F2A93B', c: '#14899A', b: '#B86E0E' }, m: [
+    '................', 'KKKKKKKKKKKKKKKK', 'KCCKCCKCCKCCKccK', 'KCCKCCKCCKCCKccK', 'KKKKKKKKKKKKKKKK', '................', '................', '................',
+    '................', 'KKKKKKKKKKKKKKKK', 'KBBKBBKBBKBBKbbK', 'KBBKBBKBBKBBKbbK', 'KKKKKKKKKKKKKKKK', '................', '................', '................'] },
+};
+function drawIcon(cv, name) {
+  const ic = ICONS[name]; if (!ic) return;
+  const x = cv.getContext('2d'); cv.width = cv.height = 16; x.clearRect(0, 0, 16, 16);
+  ic.m.forEach((row, Y) => [...row].forEach((ch, X) => { if (ch !== '.') px(x, X, Y, ic.p[ch]); }));
+}
+function drawHead(cv, color) {
+  const x = cv.getContext('2d'); cv.width = cv.height = 8;
+  x.drawImage(TEX.face, 0, 0);
+  x.fillStyle = color; x.globalAlpha = .55; x.fillRect(0, 0, 8, 2); x.globalAlpha = 1;
+}
+
+/* =====================================================================
+   RENDERIZADOR ISOMÉTRICO (canvas 2D com transformações afins)
+   ===================================================================== */
+class World {
+  constructor(el, rows, opts = {}) {
+    this.el = el; this.cv = el.querySelector('canvas'); this.ctx = this.cv.getContext('2d');
+    this.opts = Object.assign({ below: 1, hmax: 2.2, fill: .94, drop: true, tChar: 'chest', sChar: 'F', island: false }, opts);
+    this.setMap(rows);
+    this.rot = 0; this.t0 = performance.now(); this.active = false;
+    this.beacons = []; this.extraChars = []; this.trails = []; this.heat = null;
+  }
+  setMap(rows) {
+    this.rows = rows; this.R = rows.length; this.C = rows[0].length; this.n = this.R * this.C;
+    this.cells = rows.map(l => l.split(''));
+    this.clear();
+  }
+  clear() {
+    this.ov = new Uint8Array(this.n); this.stamp = new Float64Array(this.n);
+    this.path = new Set(); this.pathStamp = 0; this.meet = -1; this.cur = -1; this.curSide = 'F';
+    this.walk = null;
+  }
+  cell(v) { return this.cells[(v / this.C) | 0][v % this.C]; }
+  mark(v, flags, now = performance.now()) { if (this.ov[v] !== flags) { this.ov[v] = flags; this.stamp[v] = now; } }
+  setPath(list) {
+    this.path = new Set(list); this.pathOrder = new Map(list.map((v, i) => [v, i])); this.pathStamp = performance.now();
+    if (list.length > 1) this.startWalk(); else this.walk = null;
+  }
+  /* ---------- bonecos andando pelo caminho encontrado ----------
+     origem anda até o encontro; se o destino também for um boneco,
+     ele vem do outro lado até encontrar o primeiro (busca bidirecional) */
+  startWalk(delay) {
+    const p = [...this.path], last = p.length - 1;
+    if (last < 1) { this.walk = null; return; }
+    const both = this.opts.tChar === 'explorer' && this.cell(p[last]) === 'T';
+    let a = last;
+    if (both) { const mi = p.indexOf(this.meet); a = Math.max(0, Math.min(last - 1, mi >= 0 ? mi : Math.floor(last / 2))); }
+    const ms = Math.max(150, Math.min(320, 4200 / p.length));
+    this.walk = { p, a, both, ms, t0: performance.now() + (delay ?? p.length * 45 + 350) };
+  }
+  walkerAt(seq, tt) {
+    const n = seq.length - 1, C = this.C;
+    if (n <= 0) return { r: (seq[0] / C) | 0, c: seq[0] % C, face: 'L', moving: false };
+    const f = Math.max(0, Math.min(n, tt)), i = Math.min(n - 1, Math.floor(f)), u = f - i;
+    const ar = (seq[i] / C) | 0, ac = seq[i] % C, br = (seq[i + 1] / C) | 0, bc = seq[i + 1] % C;
+    const [v1r, v1c] = this.view(ar, ac), [v2r, v2c] = this.view(br, bc);
+    const face = v2r > v1r ? 'L' : v2c > v1c ? 'R' : 'B';
+    return { r: ar + (br - ar) * u, c: ac + (bc - ac) * u, face, moving: tt > 0 && tt < n };
+  }
+  walkState(now) {
+    const W = this.walk; if (!W) return null;
+    const tt = (now - W.t0) / W.ms;
+    return { S: this.walkerAt(W.p.slice(0, W.a + 1), tt), T: W.both ? this.walkerAt(W.p.slice(W.a + 1).reverse(), tt) : null };
+  }
+  walkDone(extra = 0, now = performance.now()) {
+    const W = this.walk; if (!W) return true;
+    const len = Math.max(W.a, W.both ? W.p.length - 2 - W.a : 0);
+    return now - W.t0 > len * W.ms + extra;
+  }
+  /* posição (px CSS dentro do elemento) do centro de uma célula na altura z */
+  project(r, c, z = 0) { const [vr, vc] = this.view(r, c); return this.P(vc + .5, vr + .5, z); }
+  enter() { this.t0 = performance.now(); this.active = true; this.resize(); }
+  leave() { this.active = false; }
+  rotate() { this.rot = (this.rot + 1) % 4; this.rotStamp = performance.now(); this.resize(); }
+
+  /* coordenadas de visão (rotação da câmera em passos de 90°) */
+  view(r, c) {
+    const R = this.R, C = this.C;
+    switch (this.rot) { case 1: return [c, R - 1 - r]; case 2: return [R - 1 - r, C - 1 - c]; case 3: return [C - 1 - c, r]; default: return [r, c]; }
+  }
+  vdims() { return this.rot % 2 ? [this.C, this.R] : [this.R, this.C]; }
+
+  resize() {
+    const r = this.el.getBoundingClientRect();
+    const stageScale = window.__stageScale || 1;
+    const cssW = this.el.offsetWidth || r.width / stageScale, cssH = this.el.offsetHeight || r.height / stageScale;
+    const k = Math.max(1, Math.min(3, (window.devicePixelRatio || 1) * stageScale));
+    this.cv.width = Math.round(cssW * k); this.cv.height = Math.round(cssH * k); this.k = k;
+    this.W = cssW; this.H = cssH;
+    const [VR, VC] = this.vdims(), o = this.opts;
+    const depth = o.hmax + o.below;
+    const TW = Math.min(2 * cssW * o.fill / (VC + VR), cssH * o.fill / ((VC + VR) / 4 + .62 * depth));
+    this.TW = TW; this.TH = TW / 2; this.BH = TW * .62;
+    const totW = (VC + VR) * TW / 2, totH = (VC + VR) * this.TH / 2 + this.BH * depth;
+    this.ox = (cssW - totW) / 2 + VR * TW / 2;
+    this.oy = (cssH - totH) / 2 + o.hmax * this.BH;
+  }
+  P(vc, vr, z) { return [this.ox + (vc - vr) * this.TW / 2, this.oy + (vc + vr) * this.TH / 2 - z * this.BH]; }
+
+  face(tex, o, ux, uy, vx, vy, shade, alpha = 1) {
+    const x = this.ctx, k = this.k, s = 16;
+    x.setTransform(k * ux / s, k * uy / s, k * vx / s, k * vy / s, k * o[0], k * o[1]);
+    if (alpha !== 1) x.globalAlpha = alpha;
+    if (typeof tex === 'string') { x.fillStyle = tex; x.fillRect(-.06, -.06, 16.12, 16.12); }
+    else { const ts = tex.width; x.drawImage(tex, 0, 0, ts, ts, -.06, -.06, 16.12, 16.12); }
+    if (shade) { x.fillStyle = `rgba(0,0,0,${shade})`; x.fillRect(-.06, -.06, 16.12, 16.12); }
+    if (alpha !== 1) x.globalAlpha = 1;
+  }
+  /* cuboide alinhado à grade, em coordenadas de visão */
+  box(vc, vr, z, wc, wr, h, top, left, right, opt = {}) {
+    const { TW, TH, BH } = this, a = opt.alpha ?? 1;
+    if (left && !opt.noLeft) this.face(left, this.P(vc, vr + wr, z + h), wc * TW / 2, wc * TH / 2, 0, h * BH, .22, a);
+    if (right && !opt.noRight) this.face(right, this.P(vc + wc, vr + wr, z + h), wr * TW / 2, -wr * TH / 2, 0, h * BH, .4, a);
+    if (top) this.face(top, this.P(vc, vr, z + h), wc * TW / 2, wc * TH / 2, -wr * TW / 2, wr * TH / 2, opt.topShade || 0, a);
+  }
+
+  isWall(ch) { return ch === '#' || ch === 'm' || ch === 't' || ch === 'T_'; }
+  isEmpty(r, c) { return r < 0 || c < 0 || r >= this.R || c >= this.C || this.cells[r][c] === ' '; }
+
+  draw(now) {
+    const x = this.ctx; if (!this.TW) this.resize();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.cv.width, this.cv.height);
+    x.imageSmoothingEnabled = false;
+    const t = now - this.t0, o = this.opts;
+    const [VR, VC] = this.vdims();
+    const waterTex = TEX['water' + (((now / 170) | 0) % 8)];
+    const order = [];
+    for (let r = 0; r < this.R; r++) for (let c = 0; c < this.C; c++) {
+      const ch = this.cells[r][c]; if (ch === ' ') continue;
+      const [vr, vc] = this.view(r, c); order.push([vr + vc, vr, vc, r, c, ch]);
+    }
+    order.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    // deslocamento de "queda" dos blocos na entrada do slide
+    const dropZ = (d) => {
+      if (!o.drop) return 0;
+      const p = Math.min(1, Math.max(0, (t - d * 28) / 520));
+      if (p <= 0) return null;
+      return (1 - (1 - Math.pow(1 - p, 3))) * 5;
+    };
+    // vizinho da frente na visão: (vr+1) e (vc+1) -> converter de volta é caro; usamos mapa de visão
+    const vgrid = new Map(); for (const it of order) vgrid.set(it[1] * 1000 + it[2], it[5]);
+    const vcell = (vr, vc) => vgrid.get(vr * 1000 + vc);
+
+    /* ---------- passada 1: chão ---------- */
+    for (const [d, vr, vc, r, c, ch] of order) {
+      const dz = dropZ(d); if (dz === null) continue;
+      const v = r * this.C + c;
+      const water = ch === 'w';
+      const ztop = (water ? -.2 : 0) + dz;
+      // laterais visíveis (frente-esquerda = vr+1, frente-direita = vc+1)
+      const nL = vcell(vr + 1, vc), nR = vcell(vr, vc + 1);
+      const sideL = nL === undefined ? o.below + (water ? -.2 : 0) + 1 : (nL === 'w' && !water ? .2 : 0);
+      const sideR = nR === undefined ? o.below + (water ? -.2 : 0) + 1 : (nR === 'w' && !water ? .2 : 0);
+      let top = water ? waterTex : (ch === 'p' ? TEX.sand : TEX.grass_top);
+      let lift = 0, flash = 0;
+      const f = this.ov[v];
+      if (f && !water) {
+        const age = now - this.stamp[v];
+        flash = age < 320 ? (1 - age / 320) * .55 : 0;
+        if ((f & 2) && (f & 8)) top = TEX.FB;
+        else if (f & 2) top = TEX.F_closed;
+        else if (f & 8) top = TEX.B_closed;
+        else if ((f & 1) && (f & 4)) top = TEX.FB;
+        else if (f & 1) top = TEX.F_open;
+        else if (f & 4) top = TEX.B_open;
+      }
+      const isW = ch === '#' || ch === 'm';
+      if (sideL > 0) {
+        const hh = sideL; const zb = ztop - hh;
+        this.face(water ? '#2E7FD8' : TEX.grass_side, this.P(vc, vr + 1, ztop), this.TW / 2, this.TH / 2, 0, Math.min(1, hh) * this.BH, .22, water ? .85 : 1);
+        if (hh > 1) this.face(TEX.dirt, this.P(vc, vr + 1, ztop - 1), this.TW / 2, this.TH / 2, 0, (hh - 1) * this.BH, .3);
+      }
+      if (sideR > 0) {
+        const hh = sideR;
+        this.face(water ? '#2E7FD8' : TEX.grass_side, this.P(vc + 1, vr + 1, ztop), this.TW / 2, -this.TH / 2, 0, Math.min(1, hh) * this.BH, .4, water ? .85 : 1);
+        if (hh > 1) this.face(TEX.dirt, this.P(vc + 1, vr + 1, ztop - 1), this.TW / 2, -this.TH / 2, 0, (hh - 1) * this.BH, .48);
+      }
+      if (!isW) {
+        this.face(top, this.P(vc, vr, ztop + lift), this.TW / 2, this.TH / 2, -this.TW / 2, this.TH / 2, 0, water ? .92 : 1);
+        if (flash) this.face(`rgba(255,255,255,${flash})`, this.P(vc, vr, ztop), this.TW / 2, this.TH / 2, -this.TW / 2, this.TH / 2, 0);
+        if (this.heat && this.heat[v] > 0) this.face(`rgba(255,226,110,${(.12 + .68 * this.heat[v] * this.heat[v]).toFixed(3)})`, this.P(vc, vr, ztop), this.TW / 2, this.TH / 2, -this.TW / 2, this.TH / 2, 0);
+        if (f && !water && ((f & 1) || (f & 4)) && !(f & 2) && !(f & 8)) this.outline(vc, vr, ztop + lift, (f & 1) ? '#2FC7DA' : '#F2A93B');
+      }
+    }
+
+    /* ---------- trilhas coloridas sobre o chão (ex.: distâncias dos landmarks) ---------- */
+    for (const tr of this.trails) {
+      tr.cells.forEach((v, i) => {
+        if (now - tr.t - i * 40 < 0) return;
+        const [vr, vc] = this.view((v / this.C) | 0, v % this.C), a = tr.inset ?? .2, s2 = 1 - 2 * a;
+        this.face(tr.color, this.P(vc + a, vr + a, .01), s2 * this.TW / 2, s2 * this.TH / 2, -s2 * this.TW / 2, s2 * this.TH / 2, 0, .92);
+      });
+    }
+
+    /* ---------- passada 2: objetos (ordem de profundidade) ---------- */
+    const items = [];
+    const WS = this.walkState(now);
+    for (const [d, vr, vc, r, c, ch] of order) {
+      const dz = dropZ(d); if (dz === null) continue;
+      const v = r * this.C + c;
+      const wh = o.wallH || 1;
+      if (ch === '#') items.push([d, () => this.box(vc, vr, dz, 1, 1, wh, TEX.cobble, TEX.cobble, TEX.cobble)]);
+      else if (ch === 'm') items.push([d, () => this.box(vc, vr, dz, 1, 1, wh, TEX.mossy, TEX.mossy, TEX.mossy)]);
+      else if (ch === 't') items.push([d, () => {
+        this.box(vc + .32, vr + .32, dz, .36, .36, .7, TEX.log_top, TEX.log_side, TEX.log_side);
+        this.box(vc + .05, vr + .05, dz + .62, .9, .9, .85, TEX.leaves, TEX.leaves, TEX.leaves);
+      }]);
+      else if (ch === ',') items.push([d + .3, () => this.flower(vc, vr, dz, (r * 7 + c * 3) % 3)]);
+      if (this.path.has(v)) {
+        const i = this.pathOrder.get(v), age = now - this.pathStamp - i * 45;
+        if (age > 0) {
+          const k = Math.min(1, age / 220), pulse = .5 + .5 * Math.sin(now / 300 - i * .5);
+          items.push([d - .05, () => {
+            this.box(vc + .14, vr + .14, dz + .02, .72, .72, .1 * k, TEX.path_top, TEX.path_side, TEX.path_side);
+            this.glow(vc + .5, vr + .5, dz + .14, `rgba(255,80,50,${.18 + .22 * pulse})`, .55);
+          }]);
+        }
+      }
+      if (v === this.meet) items.push([d + .4, () => this.meetFx(vc, vr, dz, now)]);
+      if (ch === 'S' && !WS) items.push([d + .5, () => this.explorer(vc, vr, dz, '#2FA7C9', now, 0)]);
+      if (ch === 'T' && !(WS && WS.T && this.walk.p[this.walk.p.length - 1] === v)) items.push([d + .5, () => this.opts.tChar === 'explorer' ? this.explorer(vc, vr, dz, '#E8902A', now, 1.3) : this.chest(vc, vr, dz)]);
+      if (v === this.cur) items.push([d + .6, () => this.marker(vc, vr, dz, now, this.curSide)]);
+    }
+    if (WS) [[WS.S, '#2FA7C9', 0], [WS.T, '#E8902A', 1.3]].forEach(([q, shirt, ph]) => {
+      if (!q) return;
+      const [vr, vc] = this.view(q.r, q.c);
+      items.push([vr + vc + .5, () => this.explorer(vc, vr, .08, shirt, now, ph, q.face, q.moving)]);
+    });
+    for (const b of this.beacons) {
+      const [vr, vc] = this.view(b.r, b.c); const d = vr + vc;
+      items.push([d + .55, () => this.beacon(vc, vr, now, b)]);
+    }
+    items.sort((a, b) => a[0] - b[0]);
+    for (const [, fn] of items) fn();
+    x.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  outline(vc, vr, z, color) {
+    const x = this.ctx, k = this.k;
+    const p = [this.P(vc + .08, vr + .08, z), this.P(vc + .92, vr + .08, z), this.P(vc + .92, vr + .92, z), this.P(vc + .08, vr + .92, z)];
+    x.setTransform(k, 0, 0, k, 0, 0); x.strokeStyle = color; x.lineWidth = Math.max(1.5, this.TW / 26); x.setLineDash([this.TW / 9, this.TW / 14]);
+    x.beginPath(); p.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.closePath(); x.stroke(); x.setLineDash([]);
+  }
+  glow(vc, vr, z, color, rad) {
+    const x = this.ctx, k = this.k, [cx, cy] = this.P(vc, vr, z), R = this.TW * rad;
+    x.setTransform(k, 0, 0, k * .5, 0, 0);
+    const g = x.createRadialGradient(cx, cy * 2, 0, cx, cy * 2, R); g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(cx - R, cy * 2 - R, R * 2, R * 2);
+  }
+  flower(vc, vr, z, kind) {
+    const col = ['#E0352B', '#ffd23f', '#8e7cff'][kind];
+    const spots = [[.28, .3], [.62, .58]];
+    for (const [a, b] of spots) {
+      this.box(vc + a, vr + b, z, .05, .05, .22, '#3B8F27', '#2F7A1F', '#2F7A1F');
+      this.box(vc + a - .05, vr + b - .05, z + .2, .15, .15, .1, col, col, col);
+    }
+  }
+  chest(vc, vr, z) {
+    this.box(vc + .2, vr + .24, z, .6, .52, .46, TEX.chest, TEX.chest, TEX.chest);
+    this.box(vc + .45, vr + .74, z + .2, .1, .04, .14, '#ffd23f', '#d9a514', '#b88a0e');
+  }
+  explorer(vc, vr, z, shirt, now, phase, face = 'L', moving = false) {
+    const bob = moving ? Math.abs(Math.sin(now / 110 + phase)) * .07 : Math.abs(Math.sin(now / 380 + phase)) * .05;
+    const sw = moving ? Math.sin(now / 110 + phase) * .09 : 0;
+    const cx = vc + .32, cy = vr + .38, zz = z + bob;
+    this.box(cx + .02, cy + .04, z + Math.max(0, sw), .14, .14, .3 + bob, '#2c3a8a', '#2c3a8a', '#232e6e');
+    this.box(cx + .2, cy + .04, z + Math.max(0, -sw), .14, .14, .3 + bob, '#2c3a8a', '#2c3a8a', '#232e6e');
+    this.box(cx, cy, zz + .3, .36, .22, .34, shirt, shirt, shirt);
+    this.box(cx - .1, cy + .04, zz + .34, .1, .14, .3, shirt, '#E0A97A', '#C98D63');
+    this.box(cx + .36, cy + .04, zz + .34, .1, .14, .3, shirt, '#E0A97A', '#C98D63');
+    this.box(cx + .02, cy - .04, zz + .64, .32, .32, .32, TEX.hair, face === 'L' ? TEX.face : TEX.head_side, face === 'R' ? TEX.face : TEX.head_side);
+  }
+  marker(vc, vr, z, now, side) {
+    const x = this.ctx, k = this.k;
+    const hz = z + 1.35 + Math.sin(now / 260) * .1;
+    const [cx, cy] = this.P(vc + .5, vr + .5, hz), s = this.TW * .16;
+    const [bx, by] = this.P(vc + .5, vr + .5, z + .05);
+    x.setTransform(k, 0, 0, k, 0, 0);
+    x.strokeStyle = side === 'F' ? 'rgba(47,199,218,.6)' : 'rgba(242,169,59,.7)'; x.lineWidth = 2; x.setLineDash([4, 4]);
+    x.beginPath(); x.moveTo(cx, cy + s); x.lineTo(bx, by); x.stroke(); x.setLineDash([]);
+    const w = Math.abs(Math.cos(now / 400)) * s + s * .25;
+    x.fillStyle = side === 'F' ? '#2FC7DA' : '#F2A93B'; x.strokeStyle = '#000'; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(cx, cy - s * 1.3); x.lineTo(cx + w, cy); x.lineTo(cx, cy + s * 1.3); x.lineTo(cx - w, cy); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = 'rgba(255,255,255,.7)'; x.fillRect(cx - w * .3, cy - s * .7, Math.max(2, w * .3), s * .5);
+  }
+  meetFx(vc, vr, z, now) {
+    this.glow(vc + .5, vr + .5, z + .05, 'rgba(46,204,113,.75)', .9);
+    const x = this.ctx, k = this.k;
+    x.setTransform(k, 0, 0, k, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = now / 700 + i * Math.PI / 3, rr = .38;
+      const [px2, py2] = this.P(vc + .5 + Math.cos(a) * rr, vr + .5 + Math.sin(a) * rr, z + .35 + .25 * Math.sin(now / 300 + i));
+      x.fillStyle = i % 2 ? '#B6F5CF' : '#2ECC71'; const s = this.TW * .06; x.fillRect(px2 - s / 2, py2 - s / 2, s, s);
+    }
+  }
+  beacon(vc, vr, now, b) {
+    const age = now - (b.t || 0); if (age < 0) return;
+    const k = Math.min(1, age / 600), dz = (1 - Math.min(1, age / 300)) * 2;
+    this.box(vc + .2, vr + .2, dz, .6, .6, .6, TEX.beacon, TEX.beacon, TEX.beacon);
+    const p = .5 + .5 * Math.sin(now / 400 + b.r), m = b.dim ? .35 : 1, col = b.hl ? '255,214,80' : '140,235,255';
+    if (age > 300) this.box(vc + .36, vr + .36, .6, .28, .28, (this.opts.beamH ?? 4.5) * k, null, `rgba(${col},${(.25 + .15 * p) * m * (b.hl ? 1.6 : 1)})`, `rgba(${col},${(.2 + .12 * p) * m * (b.hl ? 1.6 : 1)})`);
+  }
+}
+/* =====================================================================
+   MAPAS
+   legenda: . grama   , flores   p areia (andáveis)
+            # pedregulho   m pedregulho com musgo   t árvore   w água (paredes)
+            S origem (explorador azul)   T destino   ' ' vazio (borda da ilha)
+   ===================================================================== */
+const MAPS = {
+  cover: [
+    "   .....,..   ",
+    "  ..t.....t.  ",
+    " ...ww.....,. ",
+    " ,..ww..#.....",
+    "....ww..m.....",
+    ".S...w......T.",
+    "....ww....,...",
+    " .t..ww..t... ",
+    " ....ww...... ",
+    "  ...,ww....  ",
+    "   .....w..   ",
+  ],
+  // mapa do passo a passo (o 1º encontro custa 15, o ótimo custa 13)
+  steps: [
+    "......t......",
+    "..t.#........",
+    ".ww......#.t.",
+    ".........m.T.",
+    ".S..#...t.#..",
+    ".............",
+    "w.....t.##...",
+    "ww.t.......#w",
+  ],
+  // rio com passagens só nas pontas: o A* clássico se perde na margem
+  duel: [
+    "......................",
+    "...t.........w........",
+    ".............ww.......",
+    "......t.......w.......",
+    "..............ww......",
+    "...............w......",
+    "..S............w...T..",
+    "...............w......",
+    "..............ww......",
+    "..............w.......",
+    ".....t........w.......",
+    ".............ww.......",
+    "......................",
+  ],
+  idea: [
+    ".........................",
+    "......................,,.",
+    "........................,",
+    ".....,..............,,...",
+    ".....,,...,...........,..",
+    "...,......,..............",
+    "...............,.........",
+    "..,.,..............,,....",
+    "....,..S.........T.......",
+    "................,........",
+    ".........................",
+    "...........,,............",
+    ".......................,.",
+    ".........................",
+    ".......,.................",
+    ".............,.,.........",
+    ".................,.......",
+  ],
+  strip: [
+    "...............",
+    ".,......,....,.",
+    ".S...........T.",
+    "...,......,....",
+    "...............",
+  ],
+  alt: [
+    "........w.........",
+    "..t.....w....t....",
+    "........w.........",
+    "...#....w.....m...",
+    "........,.........",
+    "..S..t..w......T..",
+    "........w...t.....",
+    "..m.....w.........",
+    "........,......#..",
+    "...t....w.........",
+    "........w.........",
+  ],
+  // labirinto.dat do projeto (0 caminho, 1 parede, 2 partida, 3 saída)
+  lab: `1111111111
+1000000001
+1200010101
+1111010101
+1000000101
+1011111103
+1000000001
+1111111101
+3100100001
+1101001111
+1000000301
+1111111111`.split('\n').map(l => l.replace(/0/g, '.').replace(/1/g, '#').replace(/2/g, 'S').replace(/3/g, 'T')),
+};
+
+/* =====================================================================
+   EXECUTOR: transforma os eventos do algoritmo em estado visual
+   ===================================================================== */
+const pos = (g, v) => `(${(v / g.C) | 0},${v % g.C})`;
+class Runner {
+  constructor(world, kind = 'bi') {
+    this.w = world; this.kind = kind;
+    const g = this.g = gridGraph(world.rows);
+    const hF = v => Math.min(...g.saidas.map(t => g.manhattan(v, t)));
+    const hB = v => g.manhattan(v, g.partida);
+    this.res = kind === 'bi' ? rodarBidirecional(g, hF, hB, g.partida, g.saidas) : rodarAEstrela(g, hF, g.partida, g.saidas);
+    this.N = this.res.ev.length; this.k = 0;
+  }
+  goto(k) {
+    this.k = k = Math.max(0, Math.min(this.N, k));
+    const g = this.g, fl = new Uint8Array(g.n);
+    fl[g.partida] |= 1;
+    if (this.kind === 'bi') for (const t of g.saidas) fl[t] |= 4;
+    for (let i = 0; i < k; i++) {
+      const e = this.res.ev[i];
+      const [O, Cl] = e.lado === 'F' ? [1, 2] : [4, 8];
+      fl[e.cur] = (fl[e.cur] & ~O) | Cl;
+      for (const v of e.at) if (!(fl[v] & Cl)) fl[v] |= O;
+    }
+    const now = performance.now();
+    for (let v = 0; v < g.n; v++) this.w.mark(v, fl[v], now);
+    const last = k > 0 ? this.res.ev[k - 1] : null;
+    this.w.cur = last && k < this.N ? last.cur : -1;
+    this.w.curSide = last ? last.lado : 'F';
+    this.w.meet = this.kind === 'bi' && last && last.encontro !== -1 ? last.encontro : -1;
+    if (k === this.N) { if (!this.w.path.size) this.w.setPath(this.res.caminho); }
+    else if (this.w.path.size) this.w.setPath([]);
+  }
+  done() { return this.k >= this.N; }
+  expandidos() { const e = this.k ? this.res.ev[this.k - 1] : null; return e ? (e.expF || 0) + (e.expB || 0) : 0; }
+  label() {
+    const g = this.g, k = this.k;
+    if (k === 0) return this.kind === 'bi'
+      ? { side: 'INÍCIO', html: 'A direta começa na origem e a reversa no destino. μ = ∞.' }
+      : { side: 'INÍCIO', html: 'A busca começa na origem.' };
+    const e = this.res.ev[k - 1];
+    const nome = e.lado === 'F' ? 'direta' : 'reversa';
+    if (this.kind === 'uni') {
+      if (e.fim) return { side: 'FIM', html: `Destino alcançado · custo ${this.res.custo} · ${e.expF} nós expandidos` };
+      return { side: 'A* CLÁSSICO', html: `Nó ${pos(g, e.cur)} selecionado · f = ${e.g} + ${e.h} = ${e.f}` };
+    }
+    if (k === this.N) return { side: 'CRITÉRIO DE PARADA', html: `μ = ${e.mu} ≤ max(min f) = ${Math.max(e.minF, e.minB) === Infinity ? '∞' : Math.max(e.minF, e.minB)} → para. Caminho ótimo com custo <span style="color:var(--meet)">${e.mu}</span>.` };
+    if (e.novoMu) return { side: 'BUSCAS CONECTADAS', html: `Encontro em ${pos(g, e.encontro)}! g<sub>F</sub> + g<sub>B</sub> = ${e.mu} → <span style="color:var(--meet)">μ = ${e.mu}</span>` };
+    return { side: `VEZ DA BUSCA ${nome.toUpperCase()}`, html: `Nó ${pos(g, e.cur)} expandido · f = ${e.g} + ${e.h} = ${e.f}` };
+  }
+}
+
+/* =====================================================================
+   DECK
+   ===================================================================== */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const stage = $('#stage');
+const slides = $$('.slide');
+const WORLDS = {};
+const CTRL = {};
+let current = 0;
+const pad2 = n => String(n).padStart(2, '0');
+const fmt = n => n.toLocaleString('pt-BR');
+const BLOCOS = ['Capa', 'Abertura', 'Base teórica', 'O A* bidirecional', 'Heurísticas e variantes', 'Análise e aplicações', 'Conclusão'];
+const HEADS = { 'João': '#2b6cb0', 'Ryan': '#c0392b', 'Gabriel': '#8e44ad', 'Flávio': '#d35400', 'Mário': '#27ae60' };
+
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  window.__stageScale = s;
+  stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  Object.values(WORLDS).forEach(w => w.active && w.resize());
+}
+
+function isoCube(cv, top, left, right) {
+  const x = cv.getContext('2d'), W = cv.width, H = cv.height; x.imageSmoothingEnabled = false;
+  const s = W / 2, h = s * .56;
+  const f = (tex, a, b, c, d, e, ff, shade) => {
+    x.setTransform(a / 16, b / 16, c / 16, d / 16, e, ff); x.drawImage(tex, 0, 0);
+    if (shade) { x.fillStyle = `rgba(0,0,0,${shade})`; x.fillRect(0, 0, 16, 16); }
+  };
+  const top0 = [W / 2, H * .06];
+  f(top, s * .98, s * .49, -s * .98, s * .49, top0[0], top0[1], 0);
+  f(left, s * .98, s * .49, 0, s * 1.08, top0[0] - s * .98, top0[1] + s * .49, .2);
+  f(right, s * .98, -s * .49, 0, s * 1.08, top0[0], top0[1] + s * .98, .38);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function decorate() {
+  $$('canvas[data-icon]').forEach(c => drawIcon(c, c.dataset.icon));
+  $$('canvas[data-head]').forEach(c => drawHead(c, c.dataset.head));
+  $$('canvas[data-block]').forEach(c => {
+    const b = c.dataset.block;
+    if (c.width > 16) {
+      const map = { grass: ['grass_top', 'grass_side', 'grass_side'] };
+      const [t, l, r] = (map[b] || [b, b, b]).map(n => TEX[n]); isoCube(c, t, l, r);
+    } else { c.getContext('2d').drawImage(TEX[b], 0, 0); }
+  });
+  // hotbar: um slot por bloco da apresentação
+  const hb = $('#hotbar');
+  const slotTex = [null, ['grass_top', 'grass_side', 'grass_side'], ['stone', 'stone', 'stone'], ['diamondtile', 'diamondtile', 'diamondtile'],
+    ['goldtile', 'goldtile', 'goldtile'], ['emeraldtile', 'emeraldtile', 'emeraldtile'], ['log_top', 'log_side', 'log_side']];
+  for (let b = 1; b <= 6; b++) {
+    const s = document.createElement('div'); s.className = 'slot'; s.dataset.b = b;
+    s.innerHTML = `<canvas width="80" height="80"></canvas><b>${b}</b><span class="tip">${BLOCOS[b]}</span>`;
+    isoCube($('canvas', s), ...slotTex[b].map(n => TEX[n]));
+    s.onclick = () => go(slides.findIndex(sl => +sl.dataset.bloco === b));
+    hb.appendChild(s);
+  }
+}
+
+function go(i) {
+  const prev = current;
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  if (CTRL[prev] && prev !== current) CTRL[prev].leave?.();
+  slides.forEach((s, k) => s.classList.toggle('is-active', k === current));
+  $$('.anim-done').forEach(e => { e.classList.remove('anim-done'); e.style.transform = ''; });
+  const s = slides[current];
+  $('#count').textContent = `${pad2(current + 1)} / ${pad2(slides.length)}`;
+  const b = +s.dataset.bloco, who = s.dataset.who || '';
+  $('#who-txt').textContent = b ? `BLOCO ${b} · ${who}` : who;
+  $('#who-heads').innerHTML = '';
+  Object.keys(HEADS).filter(n => who.includes(n) || who === 'Equipe').forEach(n => {
+    const c = document.createElement('canvas'); c.className = 'head'; c.title = n; drawHead(c, HEADS[n]); $('#who-heads').appendChild(c);
+  });
+  $$('.slot').forEach(sl => sl.classList.toggle('on', +sl.dataset.b === b));
+  $('#xp').style.width = (current / (slides.length - 1) * 100) + '%';
+  $('#xp-lvl').textContent = current + 1;
+  history.replaceState(null, '', '#' + (current + 1));
+  const init = s.dataset.init;
+  if (init && !CTRL[current] && INIT[init]) CTRL[current] = INIT[init](s);
+  requestAnimationFrame(() => CTRL[current]?.enter?.());
+}
+
+/* ---------- laço de desenho: só os mundos do slide ativo ---------- */
+function loop(now) {
+  for (const w of Object.values(WORLDS)) if (w.active) { w.onFrame?.(now); w.draw(now); }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- utilitário de reprodução automática ---------- */
+function player(stepFn, ms, onStop) {
+  let id = null;
+  return {
+    get on() { return id !== null; },
+    start() { if (id) return; id = setInterval(() => { if (!stepFn()) this.stop(); }, ms); },
+    stop() { if (id) { clearInterval(id); id = null; onStop?.(); } },
+    toggle() { this.on ? this.stop() : this.start(); },
+  };
+}
+function mkWorld(id, rows, opts) { const w = new World(document.getElementById(id), rows, opts); WORLDS[id] = w; return w; }
+
+/* =====================================================================
+   INICIALIZADORES DOS SLIDES
+   ===================================================================== */
+const INIT = {
+  /* ---------- capa: a ilha roda o próprio algoritmo em loop ---------- */
+  cover() {
+    const w = mkWorld('w-cover', MAPS.cover, { below: 2.2, tChar: 'explorer', fill: .86 });
+    const run = new Runner(w, 'bi');
+    const pl = player(() => {
+      if (run.done()) { if (w.walkDone(2200)) run.goto(0); return true; }
+      run.goto(run.k + 1); return true;
+    }, 120);
+    let tm;
+    return { enter() { w.enter(); run.goto(0); tm = setTimeout(() => pl.start(), 1200); }, leave() { clearTimeout(tm); pl.stop(); w.leave(); }, worlds: [w] };
+  },
+
+  /* ---------- crescimento exponencial ---------- */
+  levels(s) {
+    const rows = $('#lv-rows', s);
+    rows.innerHTML = [0, 1, 2, 3, 4, 5, 6].map(d => `<div class="lv"><span>nível ${d}</span><div class="track"><div class="fill"></div></div><span class="n" data-n="${10 ** d}">0</span></div>`).join('');
+    let timers = [];
+    const play = () => {
+      timers.forEach(clearTimeout); timers = [];
+      $$('.lv', s).forEach(r => { $('.fill', r).style.width = '0'; $('.n', r).textContent = '0'; });
+      $('#lv-total', s).textContent = '0';
+      $$('.lv', s).forEach((r, d) => timers.push(setTimeout(() => {
+        $('.fill', r).style.width = ((d + 1) / 7 * 100) + '%';
+        countUp($('.n', r), 10 ** d, 600);
+        if (d === 6) countUp($('#lv-total', s), 1e6, 1400);
+      }, 500 + d * 420)));
+    };
+    $('#lv-replay', s).onclick = play;
+    return { enter: play, leave() { timers.forEach(clearTimeout); } };
+  },
+
+  /* ---------- um círculo grande x dois pequenos ---------- */
+  idea(s) {
+    const w = mkWorld('w-idea', MAPS.idea, { below: 1, hmax: 1.4 });
+    const g = gridGraph(MAPS.idea), S = g.partida, T = g.saidas[0], D = g.manhattan(S, T);
+    let mode = 'uni', t0 = 0;
+    const set = m => {
+      mode = m; t0 = performance.now(); w.clear();
+      $('#idea-uni', s).classList.toggle('on', m === 'uni'); $('#idea-bi', s).classList.toggle('on', m === 'bi');
+    };
+    w.onFrame = now => {
+      const el = now - t0, rad = Math.min(mode === 'uni' ? D : D / 2, Math.floor(el / 140));
+      let n = 0;
+      for (let v = 0; v < g.n; v++) {
+        const dS = g.manhattan(v, S), dT = g.manhattan(v, T);
+        let f = 0;
+        if (dS <= rad) f |= dS === rad ? 1 : 2;
+        if (mode === 'bi' && dT <= rad) f |= dT === rad ? 4 : 8;
+        if (f) n++;
+        w.mark(v, f, now);
+      }
+      w.meet = mode === 'bi' && rad >= D / 2 ? S + Math.round(D / 2) : -1;
+      if (mode === 'uni' && rad >= D) w.meet = -1;
+      $('#idea-count', s).textContent = `${n} posições exploradas`;
+    };
+    $('#idea-uni', s).onclick = () => set('uni');
+    $('#idea-bi', s).onclick = () => set('bi');
+    return { enter() { w.enter(); set('uni'); }, leave() { w.leave(); }, step(d) { set(d > 0 ? 'bi' : 'uni'); }, worlds: [w] };
+  },
+
+  /* ---------- faixa: duas frentes se alternando ---------- */
+  strip() {
+    const w = mkWorld('w-strip', MAPS.strip, { below: 1, tChar: 'explorer', hmax: 1.5, fill: .97 });
+    const run = new Runner(w, 'bi');
+    const pl = player(() => {
+      if (run.done()) { if (w.walkDone(1800)) run.goto(0); return true; }
+      run.goto(run.k + 1); return true;
+    }, 420);
+    let tm;
+    return { enter() { w.enter(); run.goto(0); tm = setTimeout(() => pl.start(), 900); }, leave() { clearTimeout(tm); pl.stop(); w.leave(); }, worlds: [w] };
+  },
+
+  /* ---------- contraexemplo do critério de parada ---------- */
+  crit(s) {
+    const box = $('#crit-box', s), svg = $('#crit-svg', s);
+    const N = ['S', 'A', 'B', 'C', 'T'];
+    const XY = [[90, 270], [500, 90], [300, 420], [700, 420], [910, 270]];
+    const E = [[0, 1, 3, 'lava'], [1, 4, 3, 'lava'], [0, 2, 1], [2, 3, 2], [3, 4, 1]];
+    const adj = { 0: [], 1: [], 2: [], 3: [], 4: [] };
+    for (const [a, b, wgt] of E) { adj[a].push({ v: b, w: wgt }); adj[b].push({ v: a, w: wgt }); }
+    adj[0] = [{ v: 1, w: 3 }, { v: 2, w: 1 }]; adj[4] = [{ v: 1, w: 3 }, { v: 3, w: 1 }];
+    const graph = { n: 5, vizinhos: v => adj[v] };
+    const res = rodarBidirecional(graph, () => 0, () => 0, 0, [4]);
+    const NS = 'http://www.w3.org/2000/svg';
+    svg.innerHTML = `<defs><pattern id="lavaP" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#ff7a1a"/><rect x="0" y="0" width="12" height="12" fill="#ffb02e"/><rect x="12" y="12" width="12" height="12" fill="#e0451a"/></pattern></defs>`;
+    const edgeEls = E.map(([a, b, wgt, kind]) => {
+      const [x1, y1] = XY[a], [x2, y2] = XY[b];
+      const g = document.createElementNS(NS, 'g');
+      g.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-width="26" vector-effect="non-scaling-stroke"/>
+        <line class="e-in" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${kind ? 'url(#lavaP)' : '#9a9a9a'}" stroke-width="18" vector-effect="non-scaling-stroke"/>`;
+      svg.appendChild(g);
+      const chip = document.createElement('div'); chip.className = 'wchip' + (kind ? ' lava' : '');
+      chip.style.left = ((x1 + x2) / 2 / 10) + '%'; chip.style.top = ((y1 + y2) / 2 / 5.6) + '%'; chip.textContent = wgt;
+      box.appendChild(chip);
+      return { a, b, line: $('.e-in', g), kind };
+    });
+    const nodeEls = N.map((name, i) => {
+      const d = document.createElement('div'); d.className = 'gnode';
+      d.style.left = (XY[i][0] / 10) + '%'; d.style.top = (XY[i][1] / 5.6) + '%';
+      d.innerHTML = `<b>${name}</b><span class="gf"></span><span class="gb"></span>`;
+      if (i === 1) d.style.backgroundImage = 'var(--tex-stone)';
+      box.appendChild(d); return d;
+    });
+    const MSG = [
+      'Início: a direta parte de <b>S</b>, a reversa parte de <b>T</b>. Nenhum caminho ainda: μ = ∞.',
+      'Vez da <span style="color:var(--F)">direta</span>: expande S e alcança A (g = 3) e B (g = 1).',
+      'Vez da <span style="color:var(--B)">reversa</span>: expande T e alcança A e C. <b>A foi alcançado pelos dois lados</b>: μ = 3 + 3 = 6. Mas max(min f) = 1 < 6, então continua!',
+      'Direta expande B e alcança C (g = 3). C já foi alcançado pela reversa (g = 1): 3 + 1 = 4 < 6, então <span style="color:var(--meet)">μ = 4</span>.',
+      'Direta expande A e alcança T com g = 6. Não melhora μ. max(min f) = 3 < 4: continua.',
+      'Direta expande C: T com g = 4. Agora min f<sub>F</sub> = 4 ≥ μ = 4: <span style="color:var(--meet)">PARA</span>. Caminho S → B → C → T, custo 4.',
+    ];
+    let k = 0;
+    const render = () => {
+      const dir = new Busca(graph, [0], () => 0), rev = new Busca(graph, [4], () => 0);
+      let mu = Infinity, enc = -1;
+      for (let i = 0; i < k; i++) {
+        const e = res.ev[i], lado = e.lado === 'F' ? dir : rev; lado.passo();
+        mu = e.mu; enc = e.encontro;
+      }
+      const cur = k ? res.ev[k - 1].cur : -1;
+      nodeEls.forEach((el, v) => {
+        el.className = 'gnode';
+        if (rev.alc[v]) el.classList.add(rev.fechada[v] ? 'bc' : 'bo');
+        if (dir.alc[v]) el.classList.add(dir.fechada[v] ? 'fc' : 'fo');
+        if (v === cur) el.classList.add('cur');
+        if (v === enc && k < res.ev.length) el.classList.add('meet');
+        if (k === res.ev.length && res.caminho.includes(v)) el.classList.add('inpath');
+        const gf = $('.gf', el), gb = $('.gb', el);
+        gf.textContent = `g→ ${dir.G[v]}`; gf.classList.toggle('on', !!dir.alc[v]);
+        gb.textContent = `g← ${rev.G[v]}`; gb.classList.toggle('on', !!rev.alc[v]);
+      });
+      edgeEls.forEach(ed => {
+        const onPath = k === res.ev.length && res.caminho.includes(ed.a) && res.caminho.includes(ed.b) && Math.abs(res.caminho.indexOf(ed.a) - res.caminho.indexOf(ed.b)) === 1;
+        ed.line.setAttribute('stroke', onPath ? '#E0352B' : (ed.kind ? 'url(#lavaP)' : '#9a9a9a'));
+      });
+      $('#crit-msg', s).innerHTML = `<span class="hud" style="font-size:16px;color:#ffd23f">PASSO ${k}/${res.ev.length}</span><br>${MSG[k]}`;
+      $('#crit-mu', s).innerHTML = `μ = <b>${mu === Infinity ? '∞' : mu}</b>`;
+      $('#flag-naive', s).classList.toggle('on', k >= 2);
+      $('#flag-ok', s).classList.toggle('on', k === res.ev.length);
+    };
+    const step = d => { k = Math.max(0, Math.min(res.ev.length, k + d)); render(); };
+    $('#crit-next', s).onclick = () => step(1);
+    $('#crit-back', s).onclick = () => step(-1);
+    return { enter() { k = 0; render(); }, step };
+  },
+
+  /* ---------- passo a passo no mapa ---------- */
+  steps(s) {
+    const w = mkWorld('w-steps', MAPS.steps, { below: 1.2, fill: .95 });
+    const run = new Runner(w, 'bi');
+    const ui = () => {
+      const L = run.label(), e = run.k ? run.res.ev[run.k - 1] : null;
+      $('#st-log', s).innerHTML = `<span class="side" style="color:${L.side.includes('REVERSA') ? 'var(--B)' : L.side.includes('DIRETA') ? 'var(--F)' : 'var(--meet)'}">${L.side}</span>${L.html}`;
+      $('#st-f', s).textContent = e ? e.expF : 0;
+      $('#st-b', s).textContent = e ? e.expB : 0;
+      $('#st-mu', s).textContent = e && e.mu !== Infinity ? e.mu : '∞';
+      $('#st-k', s).textContent = `${run.k}/${run.N}`;
+      const lim = e ? Math.max(e.minF, e.minB) : 0, mu = e ? e.mu : Infinity;
+      const scale = 20;
+      $('#st-gauge-txt', s).textContent = `max(min f) = ${lim === Infinity ? '∞' : lim}  ·  μ = ${mu === Infinity ? '∞' : mu}`;
+      $('#st-gfill', s).style.width = Math.min(100, lim / scale * 100) + '%';
+      $('#st-gfill', s).style.background = mu !== Infinity && mu <= lim ? 'var(--meet)' : 'var(--F)';
+      $('#st-gmu', s).style.left = (mu === Infinity ? 100 : Math.min(100, mu / scale * 100)) + '%';
+    };
+    const step = d => { run.goto(run.k + d); ui(); return !run.done(); };
+    const pl = player(() => step(1), 380, () => ($('#st-play', s).textContent = '▶ Tocar'));
+    $('#st-next', s).onclick = () => { pl.stop(); step(1); };
+    $('#st-back', s).onclick = () => { pl.stop(); step(-1); };
+    $('#st-reset', s).onclick = () => { pl.stop(); run.goto(0); ui(); };
+    $('#st-play', s).onclick = () => { if (run.done()) { run.goto(0); } pl.toggle(); $('#st-play', s).textContent = pl.on ? '⏸ Pausar' : '▶ Tocar'; };
+    return {
+      enter() { w.enter(); run.goto(0); ui(); }, leave() { pl.stop(); w.leave(); },
+      step(d) { pl.stop(); step(d); }, play() { $('#st-play', s).click(); }, worlds: [w],
+    };
+  },
+
+  /* ---------- landmarks (ALT): desigualdade triangular no mapa ---------- */
+  alt(s) {
+    const w = mkWorld('w-alt', MAPS.alt, { below: 1.2, hmax: 2.9, beamH: 2.2, fill: .98 });
+    const g = gridGraph(MAPS.alt), V = g.partida, T = g.saidas[0], C = g.C;
+    const bfs = src => {
+      const d = new Array(g.n).fill(INF), pai = new Array(g.n).fill(-1), q = [src]; d[src] = 0;
+      for (let i = 0; i < q.length; i++) for (const { v } of g.vizinhos(q[i])) if (d[v] === INF) { d[v] = d[q[i]] + 1; pai[v] = q[i]; q.push(v); }
+      return { d, pai, max: Math.max(...d.filter(x => x < INF)) };
+    };
+    const trace = (pai, v) => { const out = []; for (; v !== -1; v = pai[v]) out.push(v); return out.reverse(); };
+    const real = bfs(V), dvt = real.d[T], caminhoReal = trace(real.pai, T);
+    const MODES = {
+      rand: { pts: [[1, 4], [6, 0], [3, 15], [9, 11]], txt: '<h3>Aleatória</h3><p>Escolhe alguns nós do grafo <b>ao acaso</b>. É simples e rápida, mas pode deixar regiões do mapa sem um farol por perto.</p>' },
+      far: { pts: [[0, 0], [10, 17], [0, 17], [10, 0]], txt: '<h3>Farthest Point</h3><p>Escolhe um nó inicial e depois, a cada rodada, o nó <b>mais distante dos landmarks já escolhidos</b>. Os faróis se espalham pelas bordas.</p>' },
+      planar: { pts: [[1, 7], [4, 8], [8, 8], [10, 9]], txt: '<h3>Planar Separator</h3><p>Usa a <b>estrutura do grafo</b>, como separadores que dividem o mapa em regiões (aqui, o rio), para escolher pontos que representem cada região.</p>' },
+    };
+    // pré-processamento: d(L, ·) para todos os nós, uma vez por landmark
+    for (const m of Object.values(MODES)) m.L = m.pts.map(([r, c]) => {
+      const L = r * C + c, b = bfs(L);
+      return { r, c, b, dt: b.d[T], dv: b.d[V], h: Math.abs(b.d[T] - b.d[V]) };
+    });
+    // rótulos HTML presos às células do mundo
+    const lay = document.createElement('div'); lay.className = 'wlabels'; w.el.appendChild(lay);
+    const mkLbl = cls => { const e = document.createElement('div'); e.className = 'wl ' + cls; lay.appendChild(e); return e; };
+    const lblV = mkLbl('v'), lblT = mkLbl('t'), lblL = [0, 1, 2, 3].map(() => mkLbl('L'));
+    const place = (el, r, c, z) => { const [x, y] = w.project(r, c, z); el.style.left = x + 'px'; el.style.top = y + 'px'; };
+    w.onFrame = () => {
+      place(lblV, (V / C) | 0, V % C, 1.25); place(lblT, (T / C) | 0, T % C, .9);
+      MODES[cur].L.forEach((L, i) => place(lblL[i], L.r, L.c, 1.5));
+    };
+    const F = x => `<span class="F">${x}</span>`, B = x => `<span class="B">${x}</span>`;
+    let cur = 'rand', k = 0;
+    const N = 4 + 1;  // 0 = visão geral, 1..4 = cada farol, 5 = resultado
+    const render = () => {
+      const m = MODES[cur], now = performance.now();
+      w.heat = null; w.trails = []; w.setPath([]);
+      const best = m.L.reduce((a, b) => (b.h > a.h ? b : a));
+      w.beacons.forEach((b, i) => { b.hl = k >= 1 && k <= 4 ? i === k - 1 : k === N && m.L[i] === best; b.dim = k >= 1 && !b.hl; });
+      lblV.innerHTML = 'v'; lblT.innerHTML = 't';
+      lblL.forEach((e, i) => { e.innerHTML = `L${i + 1}`; e.classList.remove('hl', 'dim'); });
+      if (k === 0) {
+      } else if (k <= 4) {
+        const L = m.L[k - 1], heat = new Float32Array(g.n);
+        for (let v = 0; v < g.n; v++) if (L.b.d[v] < INF) heat[v] = 1 - L.b.d[v] / (L.b.max + 1);
+        w.heat = heat;
+        w.trails = [
+          { cells: trace(L.b.pai, T), color: '#F2A93B', inset: .16, t: now },
+          { cells: trace(L.b.pai, V), color: '#2FC7DA', inset: .3, t: now },
+        ];
+        lblT.innerHTML = `t · d(L${k},t) = ${B(L.dt)}`; lblV.innerHTML = `v · d(L${k},v) = ${F(L.dv)}`;
+        lblL.forEach((e, i) => e.classList.toggle(i === k - 1 ? 'hl' : 'dim', true));
+        lblL[k - 1].innerHTML = `L${k} · h = ${L.h}`;
+      } else {
+        m.L.forEach((L, i) => { lblL[i].innerHTML = `L${i + 1} · ${L.h}`; lblL[i].classList.add(L === best ? 'hl' : 'dim'); });
+        w.setPath(caminhoReal);
+        lblT.innerHTML = `t · real = <span class="P">${dvt}</span>`;
+      }
+    };
+    const set = m => {
+      $$('[data-lm]', s).forEach(b => b.classList.toggle('on', b.dataset.lm === m));
+      $('#lm-desc', s).innerHTML = MODES[m].txt;
+      const now = performance.now();
+      w.beacons = MODES[m].pts.map(([r, c], i) => ({ r, c, t: now + i * 280 }));
+      cur = m; k = 0; render();
+    };
+    const step = d => { k = Math.max(0, Math.min(N, k + d)); render(); };
+    $$('[data-lm]', s).forEach(b => b.onclick = () => set(b.dataset.lm));
+    $('#alt-next', s).onclick = () => step(1); $('#alt-back', s).onclick = () => step(-1);
+    return { enter() { w.enter(); set('rand'); }, leave() { w.leave(); }, worlds: [w], step };
+  },
+
+  /* ---------- código: passo a passo pelas linhas ---------- */
+  code(s) {
+    const STEPS = [
+      { l: [2, 7], t: 'Inicialização', p: 'Cria a busca <b>direta</b> (origem → destino) e a <b>reversa</b> (destino → origem). O melhor custo <b>μ começa em ∞</b> e ainda não há ponto de encontro (<b>noEncontro = −1</b>).' },
+      { l: [9, 9], t: 'O laço principal', p: 'Continua enquanto <b>nenhuma lista aberta esvaziou</b> e o critério de parada <b>deveParar()</b> ainda não foi satisfeito.' },
+      { l: [10, 10], t: 'Escolha do lado', p: 'Avança a busca com a <b>menor lista aberta</b>, ou seja, a menor fronteira. Isso mantém as frentes equilibradas: é a <b>regra da cardinalidade de Pohl</b>.' },
+      { l: [11, 11], t: 'Expansão', p: 'O lado escolhido executa <b>um passo de A*</b> e devolve os vértices cujo custo <b>g foi definido ou melhorado</b>.' },
+      { l: [12, 13], t: 'Detecção de encontro', p: 'Se a <b>outra busca também já chegou</b> em v, existe um caminho completo passando por ali, com custo <b>g<sub>F</sub>(v) + g<sub>B</sub>(v)</b>.' },
+      { l: [14, 16], t: 'Atualiza μ', p: 'Se esse caminho for melhor, ele vira o novo <b>μ = min(μ, g<sub>F</sub>(n) + g<sub>B</sub>(n))</b> e v vira o <b>ponto de encontro</b>.' },
+    ];
+    const pre = $('#code-main', s);
+    pre.innerHTML = highlight(CODE.main).split('\n').map(l => `<span class="ln">${l || ' '}</span>`).join('');
+    const dots = $('#cx-dots', s); dots.innerHTML = STEPS.map(() => '<i></i>').join('');
+    let k = 0;
+    const render = () => {
+      const st = STEPS[k];
+      $$('.ln', pre).forEach((el, i) => el.classList.toggle('hl', i + 1 >= st.l[0] && i + 1 <= st.l[1] || (k === 1 && i + 1 === 20)));
+      $('#cx-n', s).textContent = `PASSO ${k + 1} / ${STEPS.length}`;
+      $('#cx-t', s).textContent = st.t; $('#cx-p', s).innerHTML = st.p;
+      $$('i', dots).forEach((d, i) => d.classList.toggle('on', i <= k));
+    };
+    const step = d => { k = Math.max(0, Math.min(STEPS.length - 1, k + d)); render(); };
+    $('#cx-next', s).onclick = () => step(1); $('#cx-back', s).onclick = () => step(-1);
+    return { enter() { k = 0; render(); }, step };
+  },
+
+  /* ---------- labirinto.dat real, já resolvido ---------- */
+  lab() {
+    const w = mkWorld('w-lab', MAPS.lab, { below: .8, hmax: 1.8, fill: .95, wallH: .4 });
+    const run = new Runner(w, 'bi');
+    const pl = player(() => { run.goto(run.k + 1); return !run.done(); }, 90); let tm;
+    return {
+      enter() { w.enter(); run.goto(0); tm = setTimeout(() => pl.start(), 700); },
+      leave() { clearTimeout(tm); pl.stop(); w.leave(); }, worlds: [w],
+    };
+  },
+
+  /* ---------- A* x bidirecional lado a lado ---------- */
+  duel(s) {
+    const wa = mkWorld('w-du-a', MAPS.duel, { below: 1, fill: .97 });
+    const wb = mkWorld('w-du-b', MAPS.duel, { below: 1, fill: .97 });
+    const ra = new Runner(wa, 'uni'), rb = new Runner(wb, 'bi');
+    let k = 0; const K = Math.max(ra.N, rb.N);
+    const ui = () => {
+      ra.goto(Math.min(k, ra.N)); rb.goto(Math.min(k, rb.N));
+      $('#du-a-cnt', s).textContent = `${ra.expandidos()} nós`;
+      $('#du-b-cnt', s).textContent = `${rb.expandidos()} nós`;
+      const la = ra.label(), lb = rb.label();
+      $('#du-a-log', s).innerHTML = la.html;
+      $('#du-b-log', s).innerHTML = (rb.k && !rb.done() ? `<span style="color:${rb.res.ev[rb.k - 1].lado === 'F' ? 'var(--F)' : 'var(--B)'}">${rb.res.ev[rb.k - 1].lado === 'F' ? 'Direta' : 'Reversa'}</span> · ` : '') + lb.html;
+      const v = $('#du-verdict', s);
+      if (ra.done() && rb.done()) { v.innerHTML = `Mesmo custo (${rb.res.mu}), <em>${Math.round((1 - rb.expandidos() / ra.expandidos()) * 100)}% menos nós</em>`; v.classList.add('on'); }
+      else v.classList.remove('on');
+    };
+    const step = d => { k = Math.max(0, Math.min(K, k + d)); ui(); return k < K; };
+    const pl = player(() => step(1), 55, () => ($('#du-play', s).textContent = '▶ Tocar'));
+    $('#du-next', s).onclick = () => { pl.stop(); step(1); };
+    $('#du-back', s).onclick = () => { pl.stop(); step(-1); };
+    $('#du-end', s).onclick = () => { pl.stop(); k = K; ui(); };
+    $('#du-reset', s).onclick = () => { pl.stop(); k = 0; ui(); };
+    $('#du-play', s).onclick = () => { if (k >= K) k = 0; pl.toggle(); $('#du-play', s).textContent = pl.on ? '⏸ Pausar' : '▶ Tocar'; };
+    $('#du-rot', s).onclick = () => { wa.rotate(); wb.rotate(); };
+    return {
+      enter() { wa.enter(); wb.enter(); k = 0; ui(); }, leave() { pl.stop(); wa.leave(); wb.leave(); },
+      step(d) { pl.stop(); step(d); }, play() { $('#du-play', s).click(); }, worlds: [wa, wb],
+    };
+  },
+
+  /* ---------- conclusão: ilha resolvida girando ---------- */
+  concl() {
+    const w = mkWorld('w-concl', MAPS.cover, { below: 2.2, tChar: 'explorer', fill: .9 });
+    const run = new Runner(w, 'bi'); let id;
+    w.onFrame = () => { if (w.walk && w.walkDone(2600)) w.startWalk(500); };
+    return {
+      enter() { w.enter(); run.goto(run.N); w.setPath(run.res.caminho); id = setInterval(() => w.rotate(), 3200); },
+      leave() { clearInterval(id); w.leave(); }, worlds: [w],
+    };
+  },
+};
+
+/* =====================================================================
+   CÓDIGO-FONTE EXIBIDO + REALCE DE SINTAXE
+   ===================================================================== */
+const CODE = {
+  main: `public void executar() {
+    List<Integer> origem = List.of(labirinto.getPartida());
+    List<Integer> destinos = labirinto.getSaidas();
+    direta = new Busca(labirinto, origem, destinos);
+    reversa = new Busca(labirinto, destinos, origem);
+    mu = INFINITO;
+    noEncontro = -1;
+
+    while (!direta.vazia() && !reversa.vazia() && !deveParar()) {
+        Busca lado = direta.tamanhoListaAberta() <= reversa.tamanhoListaAberta() ? direta : reversa;
+        for (int v : lado.executarPassoAEstrela()) {
+            if (direta.alcancou(v) && reversa.alcancou(v)) {
+                int custo = direta.getG(v) + reversa.getG(v);
+                if (custo < mu) {
+                    mu = custo;
+                    noEncontro = v;
+                }
+            }
+        }
+    }
+}`,
+};
+function hlPart(code) {
+  return code
+    .replace(/\b(public|private|final|void|int|boolean|long|new|return|if|else|for|while|continue)\b/g, '<span class="tok-kw">$1</span>')
+    .replace(/\b(List|Integer|ArrayList|Busca|Math|Collections|System)\b/g, '<span class="tok-ty">$1</span>')
+    .replace(/\b([a-zA-Z_]\w*)(?=\()/g, (m, n) => /^(if|for|while|switch)$/.test(n) ? m : `<span class="tok-fn">${n}</span>`)
+    .replace(/(?<![\w#])(-?\d+)\b/g, '<span class="tok-num">$1</span>');
+}
+function highlight(src) {
+  const esc = src.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.split('\n').map(line => {
+    const m = line.match(/^(.*?)(\/\/.*|\/\*\*.*)$/);
+    if (m) return hlPart(m[1]) + `<span class="tok-cmt">${m[2]}</span>`;
+    return hlPart(line);
+  }).join('\n');
+}
+function fillCode(id, src) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = highlight(src).split('\n').map(l => `<span class="ln">${l || ' '}</span>`).join('');
+}
+
+/* ---------- diagramas front-to-end / front-to-front ---------- */
+function drawHeurSvgs() {
+  const block = (x, y, s, fill, label) => `<rect x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}" fill="${fill}" stroke="#000" stroke-width="4"/>` +
+    (label ? `<text x="${x}" y="${y + 11}" font-family="Pixelify Sans, monospace" font-weight="700" font-size="32" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="1">${label}</text>` : '');
+  const arrow = (x1, y1, x2, y2, c) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="5" stroke-dasharray="12 8" marker-end="url(#ah-${c.slice(1)})"/>`;
+  const defs = ['#14899A', '#B86E0E'].map(c => `<marker id="ah-${c.slice(1)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('');
+  const frontF = [[200, 60], [235, 115], [200, 170]], frontB = [[600, 60], [565, 115], [600, 170]];
+  let a = `<defs>${defs}</defs>` + block(70, 115, 70, '#6CB131', 'S') + block(730, 115, 70, '#F2A93B', 'T');
+  frontF.forEach(([x, y]) => a += block(x, y, 34, '#2FC7DA'));
+  frontB.forEach(([x, y]) => a += block(x, y, 34, '#F2A93B'));
+  a += arrow(255, 115, 685, 115, '#14899A') + arrow(545, 150, 115, 150, '#B86E0E');
+  $('#svg-fte').innerHTML = a;
+  let b = `<defs>${defs}</defs>` + block(70, 115, 70, '#6CB131', 'S') + block(730, 115, 70, '#F2A93B', 'T');
+  frontF.forEach(([x, y]) => b += block(x, y, 34, '#2FC7DA'));
+  frontB.forEach(([x, y]) => b += block(x, y, 34, '#F2A93B'));
+  frontB.forEach(([x, y]) => b += arrow(255, 115, x - 24, y, '#14899A'));
+  $('#svg-ftf').innerHTML = b;
+}
+
+function countUp(el, to, ms) {
+  const t0 = performance.now();
+  const tick = now => { const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(Math.round(to * e)); if (p < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+
+/* =====================================================================
+   ENTRADAS (teclado, toque, botões)
+   ===================================================================== */
+function bindInputs() {
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const c = CTRL[current];
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(current + 1); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(current - 1); }
+    else if (e.key === 'ArrowDown' || e.key === 'Enter') { if (c?.step) { e.preventDefault(); c.step(1); } }
+    else if (e.key === 'ArrowUp') { if (c?.step) { e.preventDefault(); c.step(-1); } }
+    else if (e.key.toLowerCase() === 'p') c?.play?.();
+    else if (e.key.toLowerCase() === 'r') (c?.worlds || []).forEach(w => w.rotate());
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(slides.length - 1);
+    else if (e.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  });
+  let tx = null;
+  addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', e => { if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) go(current + (dx < 0 ? 1 : -1)); tx = null; });
+  $$('[data-rot]').forEach(b => b.addEventListener('click', () => WORLDS[b.dataset.rot]?.rotate()));
+  // cartões com inclinação 3D seguindo o mouse
+  $$('.tilt').forEach(el => {
+    el.addEventListener('animationend', () => el.classList.add('anim-done'));
+    el.addEventListener('mousemove', ev => {
+      if (!el.classList.contains('anim-done')) return;
+      const r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - .5, y = (ev.clientY - r.top) / r.height - .5;
+      el.style.transform = `perspective(900px) rotateY(${x * 16}deg) rotateX(${-y * 16}deg) translateZ(20px)`;
+    });
+    el.addEventListener('mouseleave', () => { el.style.transform = ''; });
+  });
+  addEventListener('resize', fit);
+  addEventListener('hashchange', () => { const n = (parseInt(location.hash.slice(1), 10) || 1) - 1; if (n !== current) go(n); });
+}
+
+/* =====================================================================
+   INÍCIO
+   ===================================================================== */
+buildTextures();
+decorate();
+drawHeurSvgs();
+bindInputs();
+fit();
+go((parseInt(location.hash.slice(1), 10) || 1) - 1);
+requestAnimationFrame(loop);
+setTimeout(() => $('#hint').classList.add('hide'), 7000);
+</script>
+</body>
+</html>
