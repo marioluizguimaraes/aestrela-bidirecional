@@ -452,7 +452,7 @@ table.cmp td b{color:#111}
 <div class="topbar">
   <div class="brand"><canvas data-block="grass" width="64" height="64"></canvas>A* BIDIRECIONAL</div>
   <div class="chip-who" id="who"><span id="who-txt">ABERTURA</span><span class="heads" id="who-heads"></span></div>
-  <div class="count" id="count">01 / 18</div>
+  <div class="count" id="count">01 / 15</div>
 </div>
 
 <!-- ======================================================= 01 CAPA -->
@@ -587,7 +587,7 @@ table.cmp td b{color:#111}
           <li class="f">Uma busca parte da <b>origem s</b> em direção a t.</li>
           <li class="b">Outra parte do <b>destino t</b> em direção a s.</li>
           <li>Elas avançam até se <b>encontrar em um vértice comum</b>. Cada uma explora cerca de metade da profundidade.</li>
-          <li class="m">Na grade, a área explorada cai para cerca de metade. Numa árvore de busca (b<sup>d</sup>), o ganho é <b>exponencial</b>.</li>
+          <li class="m">As frentes se revezam: uma de cada vez, ou expande a <b>menor fronteira</b>. Nosso código usa esta segunda opção (regra de Pohl).</li>
         </ul>
       </div>
       <div class="gui cmp-card" data-anim="drop" style="--d:.45s">
@@ -601,21 +601,6 @@ table.cmp td b{color:#111}
         <div class="bar"><span class="b"></span></div>
       </div>
     </div>
-  </div>
-</section>
-
-<!-- ======================================================= 06 COMO FUNCIONA -->
-<section class="slide day" data-bloco="3" data-who="João" data-init="strip">
-  <div class="clouds"><div class="cloud" style="top:110px;animation-duration:75s;animation-delay:-25s"></div></div>
-  <div class="content">
-    <span class="eyebrow" data-anim><i></i>Bloco 3 · Como funciona</span>
-    <h2 class="title-mc" data-anim style="--d:.1s">Duas frentes, duas filas de prioridade</h2>
-    <div class="three">
-      <div class="gui" data-anim="drop" style="--d:.2s"><canvas class="ico" data-block="diamondtile" width="16" height="16"></canvas><div><span class="tag F">Busca frontal</span><h3>Parte da origem</h3><p>Fila ordenada por <b>f<sub>F</sub> = g<sub>F</sub> + h<sub>F</sub></b>: prioriza o menor custo estimado até o destino.</p></div></div>
-      <div class="gui" data-anim="drop" style="--d:.35s"><canvas class="ico" data-block="goldtile" width="16" height="16"></canvas><div><span class="tag B">Busca reversa</span><h3>Parte do destino</h3><p>Usa as <b>arestas invertidas</b> e uma heurística que estima o caminho <b>até a origem</b>.</p></div></div>
-      <div class="gui" data-anim="drop" style="--d:.5s"><canvas class="ico" data-block="emeraldtile" width="16" height="16"></canvas><div><span class="tag M">Alternância</span><h3>As frentes se revezam</h3><p>Uma de cada vez, ou expande a <b>menor fronteira</b>. Nosso código usa esta segunda opção (regra de Pohl).</p></div></div>
-    </div>
-    <div class="world strip-world" id="w-strip" data-anim="fade" style="--d:.6s"><canvas></canvas></div>
   </div>
 </section>
 
@@ -643,32 +628,6 @@ table.cmp td b{color:#111}
           <button class="mcbtn" id="crit-next">Avançar ▸</button>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-<!-- ======================================================= 08 PASSO A PASSO -->
-<section class="slide day" data-bloco="3" data-who="Gabriel" data-init="steps">
-  <div class="content">
-    <span class="eyebrow" data-anim><i></i>Bloco 3 · Exemplo visual passo a passo</span>
-    <div class="world step-world" id="w-steps" data-anim="fade" style="--d:.15s"><canvas></canvas></div>
-    <div class="panel-side">
-      <div class="gui dark log" id="st-log" data-anim="drop" style="--d:.2s"></div>
-      <div class="stats" data-anim style="--d:.3s">
-        <div class="stat F"><div class="k">DIRETA · EXPANDIDOS</div><div class="v" id="st-f">0</div></div>
-        <div class="stat B"><div class="k">REVERSA · EXPANDIDOS</div><div class="v" id="st-b">0</div></div>
-        <div class="stat M"><div class="k">MELHOR CUSTO μ</div><div class="v" id="st-mu">∞</div></div>
-        <div class="stat P"><div class="k">PASSO</div><div class="v" id="st-k">0</div></div>
-      </div>
-      <div class="gauge" data-anim style="--d:.35s"><span id="st-gauge-txt">max(min f) = – · μ = ∞</span><div class="g-track"><div class="g-fill" id="st-gfill"></div><div class="g-mu" id="st-gmu" style="left:100%"></div></div></div>
-      <div class="btnrow" data-anim style="--d:.4s">
-        <button class="mcbtn small" id="st-back">◂</button>
-        <button class="mcbtn small" id="st-next">Avançar ▸</button>
-        <button class="mcbtn small" id="st-play">▶ Tocar</button>
-        <button class="mcbtn small" id="st-reset">↺</button>
-        <button class="mcbtn small" data-rot="w-steps" title="Girar câmera">⟳</button>
-      </div>
-      <div class="legend dark-legend" data-anim style="--d:.5s"><span><i class="lfo"></i>aberta (direta)</span><span><i class="lf"></i>fechada (direta)</span><span><i class="lbo"></i>aberta (reversa)</span><span><i class="lb"></i>fechada (reversa)</span><span><i class="lm"></i>encontro</span><span><i class="lp"></i>caminho</span></div>
     </div>
   </div>
 </section>
@@ -790,57 +749,6 @@ table.cmp td b{color:#111}
   </div>
 </section>
 
-<!-- ======================================================= 13 O PREÇO DA VELOCIDADE -->
-<section class="slide cave" data-bloco="4" data-who="Mário" data-init="price">
-  <div class="content">
-    <span class="eyebrow" data-anim><i></i>Bloco 4 · O preço da velocidade</span>
-    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Mesmo mapa, duas paradas</h2>
-    <div class="duel price">
-      <div class="gui dark side-box" data-anim="drop" style="--d:.15s">
-        <div class="side-head"><h3>Rápido e bom</h3><span class="cnt" id="pr-fast-cnt">0 nós</span></div>
-        <div class="world" id="w-pr-fast"><canvas></canvas></div>
-        <div class="side-log" id="pr-fast-log"></div>
-      </div>
-      <div class="gui dark side-box" data-anim="drop" style="--d:.3s">
-        <div class="side-head"><h3>Ótimo (Pohl)</h3><span class="cnt" id="pr-best-cnt">0 nós</span></div>
-        <div class="world" id="w-pr-best"><canvas></canvas></div>
-        <div class="side-log" id="pr-best-log"></div>
-      </div>
-    </div>
-    <table class="price-tab" data-anim style="--d:.45s">
-      <tr><th>LABIRINTO (30% DE PAREDES)</th><th>NÓS EXPANDIDOS · RÁPIDO × ÓTIMO</th><th>RÁPIDO ACHOU O MENOR CAMINHO</th></tr>
-      <tr><td><b>labirinto.dat</b> (12×10)</td><td>18 × 18 · <b>empate</b></td><td class="g">sim</td></tr>
-      <tr><td><b>Aleatórios 40×40</b></td><td>101 × 124 · <span class="g">−19%</span></td><td>em <b>90%</b> dos mapas</td></tr>
-      <tr><td><b>Aleatórios 100×100</b></td><td>435 × 705 · <span class="g">−38%</span></td><td>em <b>77%</b> dos mapas</td></tr>
-    </table>
-  </div>
-</section>
-
-<!-- ======================================================= 14 RECONSTRUÇÃO DO CAMINHO -->
-<section class="slide cave" data-bloco="4" data-who="Mário" data-init="lab">
-  <div class="torch" style="left:60px;top:420px"></div>
-  <div class="content">
-    <span class="eyebrow" data-anim><i></i>Bloco 4 · Reconstrução do caminho</span>
-    <h2 class="title-mc" data-anim style="--d:.1s;font-size:56px;margin:18px 0 0">Do encontro ao caminho completo</h2>
-    <div class="logic">
-      <div class="gui dark logic-card" data-anim="drop" style="--d:.2s">
-        <h3>getCaminho()</h3>
-        <pre class="code" id="code-path"></pre>
-      </div>
-      <div class="gui dark logic-card" data-anim="drop" style="--d:.35s">
-        <h3>Como o caminho é montado</h3>
-        <ol>
-          <li>Cada busca anota o <b>pai</b> de cada nó: de onde chegou até ali.</li>
-          <li>Do <b class="m">encontro</b>, sobe pelos pais da <b class="f">direta</b> e inverte: <b>origem → encontro</b>.</li>
-          <li>Do encontro, segue os pais da <b class="b">reversa</b>: <b>encontro → destino</b>.</li>
-          <li>Junta as metades: <b>origem → … → encontro → … → destino</b>.</li>
-        </ol>
-      </div>
-    </div>
-    <div class="world lab-world" id="w-lab" data-anim="fade" style="--d:.3s"><canvas></canvas></div>
-  </div>
-</section>
-
 <!-- ======================================================= 14 COMPARATIVO -->
 <section class="slide day" data-bloco="5" data-who="Ryan">
   <div class="clouds"><div class="cloud" style="top:100px;animation-duration:85s;animation-delay:-15s"></div></div>
@@ -909,21 +817,6 @@ table.cmp td b{color:#111}
           <div class="item"><div class="slotbox"><canvas data-icon="queue" width="16" height="16"></canvas></div><p><b>Custo extra</b> de gerenciar duas filas e o critério de parada.</p></div>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-<!-- ======================================================= 17 APLICAÇÕES -->
-<section class="slide day" data-bloco="5" data-who="Flávio">
-  <div class="clouds"><div class="cloud" style="top:90px;animation-duration:100s;animation-delay:-35s"></div></div>
-  <div class="content">
-    <span class="eyebrow" data-anim><i></i>Bloco 5 · Aplicações</span>
-    <h2 class="title-mc" data-anim style="--d:.1s">Onde o A* bidirecional aparece</h2>
-    <div class="apps4">
-      <div class="gui tilt" data-anim="drop" style="--d:.2s"><canvas data-icon="pin" width="16" height="16"></canvas><h3>Mapas e navegação</h3><p>Cálculo de rotas entre localidades, otimizando trajetos e reduzindo o tempo de deslocamento.</p></div>
-      <div class="gui tilt" data-anim="drop" style="--d:.32s"><canvas data-icon="pad" width="16" height="16"></canvas><h3>Jogos (pathfinding)</h3><p>Movimentação inteligente de personagens e NPCs, encontrando caminhos eficientes em cenários virtuais.</p></div>
-      <div class="gui tilt" data-anim="drop" style="--d:.44s"><canvas data-icon="robot" width="16" height="16"></canvas><h3>Robótica</h3><p>Planejamento de trajetórias para robôs, desviando de obstáculos até o destino.</p></div>
-      <div class="gui tilt" data-anim="drop" style="--d:.56s"><canvas data-icon="net" width="16" height="16"></canvas><h3>Roteamento em redes</h3><p>Caminhos eficientes para a transmissão de dados, considerando custos e condições da rede.</p></div>
     </div>
   </div>
 </section>
